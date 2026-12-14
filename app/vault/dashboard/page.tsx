@@ -1352,8 +1352,20 @@ export default function VaultDashboard() {
               ) : (
                 <>
                   {viewItem.content && (
-                    <div className="bg-gray-50 rounded-2xl p-4 text-sm text-gray-800 whitespace-pre-wrap border border-gray-200">
+                    <div className="relative bg-gray-50 rounded-2xl p-4 text-sm text-gray-800 whitespace-pre-wrap border border-gray-200">
                       {viewItem.content}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(viewItem.content);
+                        }}
+                        className="absolute right-2 top-2 text-gray-400 hover:text-black p-1 rounded-full transition-colors cursor-pointer"
+                        title="Copy content"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                          <path d="M8 1a2 2 0 0 1 2 2v4h6V3a2 2 0 0 1 2-2H8zm7 3a1 1 0 0 0 0 2h-6v5a1 1 0 1 0 2 0V6zM1 6a1 1 0 0 0 0 2h6v5a1 1 0 1 0 2 0v-zM5 11a1 1 0 0 1-1 1H3a1 1 0 1 1 0-2h2a1 1 0 0 1 1 1h2a1 1 0 0 1 1 1h-2a1 1 0 0 1-1-1H5z" />
+                        </svg>
+                      </button>
                     </div>
                   )}
 
