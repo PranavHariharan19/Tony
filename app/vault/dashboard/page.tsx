@@ -1363,7 +1363,7 @@ export default function VaultDashboard() {
                         title="Copy content"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                          <path d="M8 1a2 2 0 0 1 2 2v4h6V3a2 2 0 0 1 2-2H8zm7 3a1 1 0 0 0 0 2h-6v5a1 1 0 1 0 2 0V6zM1 6a1 1 0 0 0 0 2h6v5a1 1 0 1 0 2 0v-zM5 11a1 1 0 0 1-1 1H3a1 1 0 1 1 0-2h2a1 1 0 0 1 1 1h2a1 1 0 0 1 1 1h-2a1 1 0 0 1-1-1H5z" />
+                          <path d="M6 4v12c0 1.1.9 2 2 2h4c1.1 0 2-.9 2-2V4m0 0H4c1.1 0 2-.9 2-2V4m0 0c1.1 0 2 .9 2 2v6c0 1.1.9 2 2 2h2c1.1 0 2-.9 2-2v-6c0-1.1-.9-2-2-2H6zM4 4c1.1 0 2 .9 2 2v6c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V4m0 0c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h4c1.1 0 2-.9 2-2V4m0 0c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h4c1.1 0 2-.9 2-2V4" />
                         </svg>
                       </button>
                     </div>
