@@ -946,9 +946,6 @@ export default function VaultDashboard() {
                           }
                         }}
                         onDeleteClick={() => setItemToDelete(item)}
-                        onCopyClick={() => {
-                          navigator.clipboard.writeText(item.content);
-                        }}
                       />
                     ))}
                   </div>
