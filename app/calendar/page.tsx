@@ -1483,6 +1483,7 @@ export default function Home() {
     setSelectedDate(date);
     setSelectedEventId(null);
     setIsDetailOpen(false);
+    setIsRoutineOpen(false);
     setIsMonthSelectorOpen(false);
     setIsYearSelectorOpen(false);
     setSidePanelTab("selected");
