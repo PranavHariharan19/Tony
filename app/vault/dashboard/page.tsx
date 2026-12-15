@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import CryptoJS from "crypto-js";
 import {
@@ -120,6 +120,32 @@ export default function VaultDashboard() {
     item_password_hash: string | null;
     created_at: string;
   } | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<"idle" | "copied" | "failed">("idle");
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyLockerContent = async (text: string) => {
+    if (!text) return;
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyFeedback("copied");
+    } catch {
+      setCopyFeedback("failed");
+    }
+    copyTimerRef.current = setTimeout(() => {
+      setCopyFeedback("idle");
+    }, 2000);
+  };
   
   const [passwordPromptItem, setPasswordPromptItem] = useState<{ item: VaultItem, action: "view" | "edit" } | null>(null);
   const [promptError, setPromptError] = useState<string | null>(null);
@@ -1349,20 +1375,63 @@ export default function VaultDashboard() {
               ) : (
                 <>
                   {viewItem.content && (
-                    <div className="relative bg-gray-50 rounded-2xl p-4 text-sm text-gray-800 whitespace-pre-wrap border border-gray-200">
+                    <div className="relative bg-gray-50 rounded-2xl p-4 pr-11 text-sm text-gray-800 whitespace-pre-wrap border border-gray-200">
                       {viewItem.content}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(viewItem.content);
-                        }}
-                        className="absolute right-2 top-2 text-gray-400 hover:text-black p-1 rounded-full transition-colors cursor-pointer"
-                        title="Copy content"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                          <path d="M6 4v12c0 1.1.9 2 2 2h4c1.1 0 2-.9 2-2V4m0 0H4c1.1 0 2-.9 2-2V4m0 0c1.1 0 2 .9 2 2v6c0 1.1.9 2 2 2h2c1.1 0 2-.9 2-2v-6c0-1.1-.9-2-2-2H6zM4 4c1.1 0 2 .9 2 2v6c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V4m0 0c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h4c1.1 0 2-.9 2-2V4m0 0c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h4c1.1 0 2-.9 2-2V4" />
-                        </svg>
-                      </button>
+                      <span className="absolute right-2 top-2 inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLockerContent(viewItem.content)}
+                          className="min-w-[24px] min-h-[24px] inline-flex items-center justify-center text-gray-400 hover:text-black p-1 rounded-full transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B]"
+                          title="Copy content"
+                          aria-label="Copy locker content"
+                        >
+                          {copyFeedback === "copied" ? (
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                              className="text-[#00A19B]"
+                            >
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          ) : (
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <rect x="3" y="7" width="13" height="14" rx="2" ry="2" />
+                              <path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3" />
+                            </svg>
+                          )}
+                        </button>
+                        <span
+                          role="status"
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md transition-opacity pointer-events-none ${
+                            copyFeedback === "idle"
+                              ? "opacity-0 sr-only"
+                              : copyFeedback === "copied"
+                              ? "opacity-100 bg-[#00A19B] text-white"
+                              : "opacity-100 bg-red-600 text-white"
+                          }`}
+                        >
+                          {copyFeedback === "copied" ? "Copied" : copyFeedback === "failed" ? "Copy failed" : ""}
+                        </span>
+                      </span>
                     </div>
                   )}
 
