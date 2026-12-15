@@ -300,25 +300,69 @@ function groupEvents(events: CalendarEvent[]) {
   }, {});
 }
 
-type RoutineTask = { id: string; text: string; time?: string; completed?: boolean; lastCompletedDate?: string };
+type RoutineTask = {
+  id: string;
+  text: string;
+  time?: string;
+  completed?: boolean;
+  lastCompletedDate?: string;
+  isActive?: boolean;
+};
 
-function mapDbTaskToRoutineTask(row: { id: string | number; text: string; time?: string | null; completed?: boolean | null; last_completed_date?: string | null }): RoutineTask {
+function sortRoutineTasks(tasks: RoutineTask[]): RoutineTask[] {
+  const active: RoutineTask[] = [];
+  const inactive: RoutineTask[] = [];
+  for (const task of tasks) {
+    if (task.isActive === false) {
+      inactive.push(task);
+    } else {
+      active.push(task);
+    }
+  }
+  return [...active, ...inactive];
+}
+
+const ROUTINE_INACTIVE_STORAGE_KEY = "daily_routine_inactive";
+
+function getStoredInactiveIds(userId?: string): Set<string> {
+  try {
+    const key = userId ? `${ROUTINE_INACTIVE_STORAGE_KEY}_${userId}` : ROUTINE_INACTIVE_STORAGE_KEY;
+    const raw = localStorage.getItem(key) || localStorage.getItem(ROUTINE_INACTIVE_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function mapDbTaskToRoutineTask(row: {
+  id: string | number;
+  text: string;
+  time?: string | null;
+  completed?: boolean | null;
+  last_completed_date?: string | null;
+  is_active?: boolean | null;
+}): RoutineTask {
   return {
     id: String(row.id),
     text: row.text,
     time: row.time || undefined,
     completed: !!row.completed,
     lastCompletedDate: row.last_completed_date || undefined,
+    isActive: row.is_active !== false,
   };
 }
 
 function SortableRoutineItem({
   task,
   onToggle,
+  onToggleActive,
   onRemove,
 }: {
   task: RoutineTask;
   onToggle: (id: string) => void;
+  onToggleActive: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
   const {
@@ -336,12 +380,16 @@ function SortableRoutineItem({
     zIndex: isDragging ? 50 : 1,
   };
 
+  const isActive = task.isActive !== false;
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={`group flex items-center justify-between gap-2 rounded-2xl border p-3 text-sm transition-colors duration-150 ${
-        task.completed
+        !isActive
+          ? "border-dashed border-[#17211f]/15 bg-[#f7f2ea]/35 text-[#17211f]/45 opacity-70"
+          : task.completed
           ? "border-[#17211f]/10 bg-[#f7f2ea]/50 text-[#17211f]/50 line-through"
           : "border-[#17211f]/15 bg-white/70 text-[#17211f] shadow-sm hover:border-[#00A19B]/40"
       } ${isDragging ? "shadow-xl ring-2 ring-[#00A19B] bg-white opacity-95 scale-[1.01] z-50" : ""}`}
@@ -381,17 +429,47 @@ function SortableRoutineItem({
           )}
         </div>
       </div>
-      <button
-        type="button"
-        onClick={() => onRemove(task.id)}
-        className="opacity-60 hover:opacity-100 text-red-500 transition-opacity p-1 cursor-pointer shrink-0"
-        title="Delete task"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-          <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
-          <path fillRule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
-        </svg>
-      </button>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isActive}
+          aria-label={isActive ? `Mark ${task.text} as inactive` : `Mark ${task.text} as active`}
+          onClick={() => onToggleActive(task.id)}
+          title={isActive ? "Active (click to mark inactive)" : "Inactive (click to mark active)"}
+          className={`inline-flex items-center gap-1.5 min-h-[24px] px-2 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B] ${
+            isActive
+              ? "border-[#00A19B]/30 bg-[#00A19B]/10 text-[#00A19B] hover:bg-[#00A19B]/20"
+              : "border-[#17211f]/20 bg-[#17211f]/5 text-[#17211f]/60 hover:bg-[#17211f]/10 hover:text-[#17211f]"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`relative inline-flex h-3 w-5 items-center rounded-full transition-colors ${
+              isActive ? "bg-[#00A19B]" : "bg-[#17211f]/25"
+            }`}
+          >
+            <span
+              className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                isActive ? "translate-x-2" : "translate-x-0.5"
+              }`}
+            />
+          </span>
+          <span>{isActive ? "Active" : "Inactive"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onRemove(task.id)}
+          className="opacity-60 hover:opacity-100 text-red-500 transition-opacity p-1 cursor-pointer shrink-0"
+          title="Delete task"
+          aria-label={`Delete ${task.text}`}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
+            <path fillRule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }
@@ -488,12 +566,21 @@ export default function Home() {
     }
   };
 
+  const saveStoredInactiveIds = (tasks: RoutineTask[]) => {
+    try {
+      const key = user ? `${ROUTINE_INACTIVE_STORAGE_KEY}_${user.id}` : ROUTINE_INACTIVE_STORAGE_KEY;
+      const inactiveIds = tasks.filter((t) => t.isActive === false).map((t) => t.id);
+      localStorage.setItem(key, JSON.stringify(inactiveIds));
+    } catch {}
+  };
+
   useEffect(() => {
     let isMounted = true;
     const todayKey = dateKey(new Date());
 
     async function loadRoutineTasks() {
       const key = user ? `${ROUTINE_STORAGE_KEY}_${user.id}` : ROUTINE_STORAGE_KEY;
+      const storedInactiveIds = getStoredInactiveIds(user?.id);
 
       // Read local storage tasks for migration / fallback
       let localTasks: RoutineTask[] = [];
@@ -509,12 +596,13 @@ export default function Home() {
       if (!user) {
         // Logged out: use localStorage only with daily reset
         const updated = localTasks.map((t) => {
+          const isActive = t.isActive !== undefined ? t.isActive !== false : !storedInactiveIds.has(t.id);
           if (t.completed && t.lastCompletedDate && t.lastCompletedDate !== todayKey) {
-            return { ...t, completed: false, lastCompletedDate: undefined };
+            return { ...t, completed: false, lastCompletedDate: undefined, isActive };
           }
-          return t;
+          return { ...t, isActive };
         });
-        if (isMounted) setRoutineTasks(updated);
+        if (isMounted) setRoutineTasks(sortRoutineTasks(updated));
         return;
       }
 
@@ -531,35 +619,57 @@ export default function Home() {
         if (error) {
           console.warn("Could not query routine_tasks from Supabase (falling back to local cache):", error.message);
           const updated = localTasks.map((t) => {
+            const isActive = t.isActive !== undefined ? t.isActive !== false : !storedInactiveIds.has(t.id);
             if (t.completed && t.lastCompletedDate && t.lastCompletedDate !== todayKey) {
-              return { ...t, completed: false, lastCompletedDate: undefined };
+              return { ...t, completed: false, lastCompletedDate: undefined, isActive };
             }
-            return t;
+            return { ...t, isActive };
           });
-          setRoutineTasks(updated);
+          setRoutineTasks(sortRoutineTasks(updated));
           return;
         }
 
         // Automatic one-time migration: If DB has no tasks but localStorage does, upload them to Supabase
         if ((!dbData || dbData.length === 0) && localTasks.length > 0) {
-          const toInsert = localTasks.map((t, idx) => ({
+          const sortedLocal = sortRoutineTasks(localTasks);
+          const toInsert = sortedLocal.map((t, idx) => ({
             id: t.id || `routine_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
             user_id: user.id,
             text: t.text,
             time: t.time || null,
             completed: !!t.completed && t.lastCompletedDate === todayKey,
             last_completed_date: t.completed && t.lastCompletedDate === todayKey ? todayKey : null,
+            is_active: t.isActive !== false,
             position: idx,
           }));
 
-          const { data: inserted, error: insertErr } = await supabase
+          let { data: inserted, error: insertErr } = await supabase
             .from("routine_tasks")
             .insert(toInsert)
             .select("*")
             .order("position", { ascending: true });
 
+          if (insertErr && insertErr.message.includes("is_active")) {
+            const fallbackInsert = toInsert.map((item) => ({
+              id: item.id,
+              user_id: item.user_id,
+              text: item.text,
+              time: item.time,
+              completed: item.completed,
+              last_completed_date: item.last_completed_date,
+              position: item.position,
+            }));
+            const retryRes = await supabase
+              .from("routine_tasks")
+              .insert(fallbackInsert)
+              .select("*")
+              .order("position", { ascending: true });
+            inserted = retryRes.data;
+            insertErr = retryRes.error;
+          }
+
           if (!insertErr && inserted && isMounted) {
-            setRoutineTasks(inserted.map(mapDbTaskToRoutineTask));
+            setRoutineTasks(sortRoutineTasks(inserted.map(mapDbTaskToRoutineTask)));
             try {
               localStorage.removeItem(key);
               localStorage.removeItem(ROUTINE_STORAGE_KEY);
@@ -567,7 +677,7 @@ export default function Home() {
             return;
           } else if (insertErr) {
             console.error("Failed to migrate routine tasks to Supabase:", insertErr);
-            if (isMounted) setRoutineTasks(localTasks);
+            if (isMounted) setRoutineTasks(sortRoutineTasks(sortedLocal));
             return;
           }
         }
@@ -577,6 +687,9 @@ export default function Home() {
         const mapped = (dbData || []).map((row) => {
           const isCompleted = !!row.completed;
           const lastDate = row.last_completed_date || undefined;
+          const hasDbActive = "is_active" in row && typeof row.is_active === "boolean";
+          const isActive = hasDbActive ? row.is_active : !storedInactiveIds.has(String(row.id));
+
           if (isCompleted && lastDate && lastDate !== todayKey) {
             resetIds.push(row.id);
             return {
@@ -585,6 +698,7 @@ export default function Home() {
               time: row.time || undefined,
               completed: false,
               lastCompletedDate: undefined,
+              isActive,
             };
           }
           return {
@@ -593,10 +707,11 @@ export default function Home() {
             time: row.time || undefined,
             completed: isCompleted,
             lastCompletedDate: lastDate,
+            isActive,
           };
         });
 
-        if (isMounted) setRoutineTasks(mapped);
+        if (isMounted) setRoutineTasks(sortRoutineTasks(mapped));
 
         // Batch update tasks that auto-reset today
         if (resetIds.length > 0) {
@@ -624,31 +739,33 @@ export default function Home() {
     };
   }, [user]);
 
+  const persistRoutinePositions = async (orderedTasks: RoutineTask[]) => {
+    if (!user) return;
+    try {
+      await Promise.all(
+        orderedTasks.map((task, index) =>
+          supabase
+            .from("routine_tasks")
+            .update({ position: index, updated_at: new Date().toISOString() })
+            .eq("id", task.id)
+            .eq("user_id", user.id)
+        )
+      );
+    } catch (err) {
+      console.error("Error updating routine task positions in Supabase:", err);
+    }
+  };
+
   const handleRoutineDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     if (over && active.id !== over.id) {
       const oldIndex = routineTasks.findIndex((t) => t.id === active.id);
       const newIndex = routineTasks.findIndex((t) => t.id === over.id);
       if (oldIndex !== -1 && newIndex !== -1) {
-        const reordered = arrayMove(routineTasks, oldIndex, newIndex);
+        const reordered = sortRoutineTasks(arrayMove(routineTasks, oldIndex, newIndex));
         setRoutineTasks(reordered);
         saveToLocalStorage(reordered);
-
-        if (user) {
-          try {
-            await Promise.all(
-              reordered.map((task, index) =>
-                supabase
-                  .from("routine_tasks")
-                  .update({ position: index, updated_at: new Date().toISOString() })
-                  .eq("id", task.id)
-                  .eq("user_id", user.id)
-              )
-            );
-          } catch (err) {
-            console.error("Error updating routine task positions in Supabase:", err);
-          }
-        }
+        await persistRoutinePositions(reordered);
       }
     }
   };
@@ -661,8 +778,10 @@ export default function Home() {
       text: newTaskText.trim(),
       time: newTaskTime.trim() || undefined,
       completed: false,
+      isActive: true,
     };
-    const nextList = [...routineTasks, newTask];
+    const nextList = sortRoutineTasks([...routineTasks, newTask]);
+    const insertPosition = nextList.findIndex((t) => t.id === newTask.id);
     setRoutineTasks(nextList);
     saveToLocalStorage(nextList);
     setNewTaskText("");
@@ -670,20 +789,26 @@ export default function Home() {
 
     if (user) {
       try {
-        const { error } = await supabase.from("routine_tasks").insert([
-          {
-            id: newTask.id,
-            user_id: user.id,
-            text: newTask.text,
-            time: newTask.time || null,
-            completed: false,
-            last_completed_date: null,
-            position: routineTasks.length,
-          },
+        const basePayload = {
+          id: newTask.id,
+          user_id: user.id,
+          text: newTask.text,
+          time: newTask.time || null,
+          completed: false,
+          last_completed_date: null,
+          position: insertPosition === -1 ? routineTasks.length : insertPosition,
+        };
+        let { error } = await supabase.from("routine_tasks").insert([
+          { ...basePayload, is_active: true },
         ]);
+        if (error && error.message.includes("is_active")) {
+          const retryRes = await supabase.from("routine_tasks").insert([basePayload]);
+          error = retryRes.error;
+        }
         if (error) {
           console.error("Failed to insert routine task into Supabase:", error.message);
         }
+        await persistRoutinePositions(nextList);
       } catch (err) {
         console.error("Error inserting routine task:", err);
       }
@@ -694,6 +819,7 @@ export default function Home() {
     const nextList = routineTasks.filter((t) => t.id !== id);
     setRoutineTasks(nextList);
     saveToLocalStorage(nextList);
+    saveStoredInactiveIds(nextList);
 
     if (user) {
       try {
@@ -745,6 +871,44 @@ export default function Home() {
         }
       } catch (err) {
         console.error("Error toggling routine task status:", err);
+      }
+    }
+  };
+
+  const handleToggleRoutineActive = async (id: string) => {
+    let targetTask: RoutineTask | null = null;
+    const updated = routineTasks.map((t) => {
+      if (t.id === id) {
+        const nextActive = t.isActive === false;
+        targetTask = {
+          ...t,
+          isActive: nextActive,
+        };
+        return targetTask;
+      }
+      return t;
+    });
+    const nextList = sortRoutineTasks(updated);
+    setRoutineTasks(nextList);
+    saveToLocalStorage(nextList);
+    saveStoredInactiveIds(nextList);
+
+    if (user && targetTask) {
+      try {
+        const { error } = await supabase
+          .from("routine_tasks")
+          .update({
+            is_active: (targetTask as RoutineTask).isActive !== false,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", id)
+          .eq("user_id", user.id);
+        if (error && !error.message.includes("is_active")) {
+          console.error("Failed to update routine task active state in Supabase:", error.message);
+        }
+        await persistRoutinePositions(nextList);
+      } catch (err) {
+        console.error("Error toggling routine task active state:", err);
       }
     }
   };
@@ -2064,6 +2228,7 @@ export default function Home() {
                             key={task.id}
                             task={task}
                             onToggle={handleToggleRoutineTask}
+                            onToggleActive={handleToggleRoutineActive}
                             onRemove={handleRemoveRoutineTask}
                           />
                         ))}
