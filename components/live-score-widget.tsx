@@ -14,17 +14,21 @@ export default function LiveScoreWidget() {
 
   const refreshLiveScore = useCallback(
     async (match: PinnedMatch) => {
-      if (!match?.id) return;
+      if (!match?.id && !match?.title) return;
       try {
-        const res = await fetch(
-          `/api/sports/live?matchId=${encodeURIComponent(match.id)}&sport=${encodeURIComponent(
-            match.sport || "football"
-          )}`
-        );
+        const params = new URLSearchParams({
+          matchId: match.providerMatchId || match.id,
+          sport: match.sport || "football",
+        });
+        if (match.title) params.set("title", match.title);
+        if (match.date) params.set("date", match.date);
+
+        const res = await fetch(`/api/sports/live?${params.toString()}`);
         if (res.ok) {
           const data = await res.json();
           if (data && !data.error) {
             updateMatch(match.id, {
+              providerMatchId: data.resolvedMatchId || match.providerMatchId,
               isLive: !!data.isLive,
               status: data.status || match.status,
               statusDetail: data.statusDetail || match.statusDetail,

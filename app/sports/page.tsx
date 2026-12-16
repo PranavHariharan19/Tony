@@ -23,6 +23,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { usePinnedMatches } from "@/lib/live-score-store";
+import { buildSportsTag } from "@/lib/sports-event";
 
 type FavoriteEntity = {
   id: string;
@@ -244,7 +245,7 @@ export default function SportsPage() {
   const [filter, setFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEntity, setSelectedEntity] = useState<FavoriteEntity | null>(null);
-  type ScheduleItem = { id?: string; title?: string; date?: string; time?: string; venue?: string };
+  type ScheduleItem = { id?: string; title?: string; date?: string; time?: string; venue?: string; sport?: string };
   const [scheduleData, setScheduleData] = useState<ScheduleItem[]>([]);
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
@@ -593,11 +594,13 @@ export default function SportsPage() {
             if (match.time) {
                tStr = `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`;
             }
+            const sportTag = buildSportsTag(match.sport || selectedEntity?.sport || "football", match.id);
+            const venueText = (match.venue || "").trim();
             payloads.push({
                event_name: match.title,
                event_date: dKey,
                event_time: tStr,
-               additional_info: match.venue || "",
+               additional_info: venueText ? `${venueText}\n${sportTag}` : sportTag,
                user_id: user?.id
             });
             existingList.push({ event_name: match.title, event_date: dKey });
@@ -872,6 +875,7 @@ export default function SportsPage() {
                                     } else {
                                       pinMatch({
                                         id: String(match.id || match.title),
+                                        providerMatchId: match.id ? String(match.id) : undefined,
                                         title: match.title,
                                         sport: match.sport || selectedEntity?.sport || "football",
                                         entityName: selectedEntity?.entity_name,

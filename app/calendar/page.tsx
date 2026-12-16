@@ -27,6 +27,8 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { usePinnedMatches } from "@/lib/live-score-store";
+import { detectSportsEvent, stripEventMetadataTags } from "@/lib/sports-event";
 
 type CalendarEvent = {
   id: number | string;
@@ -276,10 +278,7 @@ function mapEventRow(row: EventRow): CalendarEvent {
     savedStatus = RECOVERED_STATUS_MAP[String(row.event_id)];
   }
 
-  const cleanLocation = rawInfo
-    .replace(/\[Repeats:\s*[^\]]+\]/g, "")
-    .replace(/\[Status:\s*[^\]]+\]/g, "")
-    .trim();
+  const cleanLocation = stripEventMetadataTags(rawInfo);
 
   return {
     id: row.event_id,
@@ -477,6 +476,7 @@ function SortableRoutineItem({
 export default function Home() {
   const { user, loading: authLoading, initialized, signOut } = useAuth();
   const router = useRouter();
+  const { pinnedMatches, pinMatch, unpinMatch } = usePinnedMatches();
   const today = useMemo(() => new Date(), []);
   const [activeMonth, setActiveMonth] = useState(
     () => new Date(today.getFullYear(), today.getMonth(), 1),
@@ -511,6 +511,61 @@ export default function Home() {
   const [copiedEventId, setCopiedEventId] = useState<number | string | null>(null);
   const [sidePanelTab, setSidePanelTab] = useState<"selected" | "today">("selected");
   const [splitView, setSplitView] = useState(false);
+
+  const findPinnedMatchForEvent = (event: CalendarEvent) => {
+    const sportsInfo = detectSportsEvent(event);
+    const candidateId = sportsInfo.matchId || String(event.id);
+    return pinnedMatches.find((m) => m.id === candidateId || m.title === event.title);
+  };
+
+  const togglePinSportsEvent = (event: CalendarEvent) => {
+    const sportsInfo = detectSportsEvent(event);
+    if (!sportsInfo.isSports) return;
+
+    const existing = findPinnedMatchForEvent(event);
+    if (existing) {
+      unpinMatch(existing.id);
+      return;
+    }
+
+    pinMatch({
+      id: sportsInfo.matchId || String(event.id),
+      providerMatchId: sportsInfo.matchId,
+      title: event.title,
+      sport: sportsInfo.sport,
+      date: displayDate(event.date),
+      time: event.time || undefined,
+      venue: event.location || undefined,
+      isLive: false,
+      statusDetail: "Scheduled",
+    });
+  };
+
+  const renderEventCard = (event: CalendarEvent) => {
+    const sportsInfo = detectSportsEvent(event);
+    const isScorePinned = sportsInfo.isSports ? Boolean(findPinnedMatchForEvent(event)) : false;
+
+    return (
+      <EventCard
+        event={event}
+        isSelected={event.id === selectedEventId}
+        key={event.id}
+        onSelect={() => selectEvent(event)}
+        showTickButton={true}
+        isSportsEvent={sportsInfo.isSports}
+        isScorePinned={isScorePinned}
+        onTogglePinScore={() => togglePinSportsEvent(event)}
+        onToggleStatus={() => {
+          const nextStatus = event.status === "completed" ? "pending" : "completed";
+          updateEventStatus(event.id, event.date, nextStatus);
+        }}
+        onToggleMissed={() => {
+          const nextStatus = event.status === "missed" ? "pending" : "missed";
+          updateEventStatus(event.id, event.date, nextStatus);
+        }}
+      />
+    );
+  };
 
   useEffect(() => {
     if (!popupState) return;
@@ -2486,6 +2541,9 @@ export default function Home() {
             ) : selectedEvent && isDetailOpen ? (
               <EventDetailsPanel
                 event={selectedEvent}
+                isSportsEvent={detectSportsEvent(selectedEvent).isSports}
+                isScorePinned={Boolean(findPinnedMatchForEvent(selectedEvent))}
+                onTogglePinScore={() => togglePinSportsEvent(selectedEvent)}
                 onClose={() => setIsDetailOpen(false)}
               />
             ) : searchQuery.trim().length > 0 ? (
@@ -2527,23 +2585,7 @@ export default function Home() {
 
                 <div className="flex-1 overflow-y-auto pr-2 space-y-3 min-h-0">
                   {searchResults.length > 0 ? (
-                    searchResults.map((event) => (
-                      <EventCard
-                        event={event}
-                        isSelected={event.id === selectedEventId}
-                        key={event.id}
-                        onSelect={() => selectEvent(event)}
-                        showTickButton={true}
-                        onToggleStatus={() => {
-                          const nextStatus = event.status === "completed" ? "pending" : "completed";
-                          updateEventStatus(event.id, event.date, nextStatus);
-                        }}
-                        onToggleMissed={() => {
-                          const nextStatus = event.status === "missed" ? "pending" : "missed";
-                          updateEventStatus(event.id, event.date, nextStatus);
-                        }}
-                      />
-                    ))
+                    searchResults.map((event) => renderEventCard(event))
                   ) : (
                     <p className="text-sm font-semibold text-[#17211f]/60 text-center py-4">
                       No matching events found.
@@ -2687,23 +2729,7 @@ export default function Home() {
                     <div className="flex-1 overflow-y-auto custom-scrollbar pr-1.5 pt-3 min-h-0 overscroll-contain">
                       {todayEvents.length > 0 ? (
                         <div className="space-y-2.5 pb-2">
-                          {todayEvents.map((event) => (
-                            <EventCard
-                              event={event}
-                              isSelected={event.id === selectedEventId}
-                              key={event.id}
-                              onSelect={() => selectEvent(event)}
-                              showTickButton={true}
-                              onToggleStatus={() => {
-                                const nextStatus = event.status === "completed" ? "pending" : "completed";
-                                updateEventStatus(event.id, event.date, nextStatus);
-                              }}
-                              onToggleMissed={() => {
-                                const nextStatus = event.status === "missed" ? "pending" : "missed";
-                                updateEventStatus(event.id, event.date, nextStatus);
-                              }}
-                            />
-                          ))}
+                          {todayEvents.map((event) => renderEventCard(event))}
                           <button
                             type="button"
                             onClick={() => {
@@ -2764,23 +2790,7 @@ export default function Home() {
                         </div>
                         <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 min-h-0 space-y-2 pb-1">
                           {selectedEvents.length > 0 ? (
-                            selectedEvents.map((event) => (
-                              <EventCard
-                                event={event}
-                                isSelected={event.id === selectedEventId}
-                                key={event.id}
-                                onSelect={() => selectEvent(event)}
-                                showTickButton={true}
-                                onToggleStatus={() => {
-                                  const nextStatus = event.status === "completed" ? "pending" : "completed";
-                                  updateEventStatus(event.id, event.date, nextStatus);
-                                }}
-                                onToggleMissed={() => {
-                                  const nextStatus = event.status === "missed" ? "pending" : "missed";
-                                  updateEventStatus(event.id, event.date, nextStatus);
-                                }}
-                              />
-                            ))
+                            selectedEvents.map((event) => renderEventCard(event))
                           ) : (
                             <p className="text-xs text-[#17211f]/50 py-3 text-center">No events for this date</p>
                           )}
@@ -2794,23 +2804,7 @@ export default function Home() {
                         </div>
                         <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 min-h-0 space-y-2 pb-1">
                           {todayEvents.length > 0 ? (
-                            todayEvents.map((event) => (
-                              <EventCard
-                                event={event}
-                                isSelected={event.id === selectedEventId}
-                                key={event.id}
-                                onSelect={() => selectEvent(event)}
-                                showTickButton={true}
-                                onToggleStatus={() => {
-                                  const nextStatus = event.status === "completed" ? "pending" : "completed";
-                                  updateEventStatus(event.id, event.date, nextStatus);
-                                }}
-                                onToggleMissed={() => {
-                                  const nextStatus = event.status === "missed" ? "pending" : "missed";
-                                  updateEventStatus(event.id, event.date, nextStatus);
-                                }}
-                              />
-                            ))
+                            todayEvents.map((event) => renderEventCard(event))
                           ) : (
                             <p className="text-xs text-[#17211f]/50 py-3 text-center">No events for today</p>
                           )}
@@ -2822,23 +2816,7 @@ export default function Home() {
                       {sidePanelTab === "selected" ? (
                         selectedEvents.length > 0 ? (
                           <div className="space-y-2.5 pb-2">
-                            {selectedEvents.map((event) => (
-                              <EventCard
-                                event={event}
-                                isSelected={event.id === selectedEventId}
-                                key={event.id}
-                                onSelect={() => selectEvent(event)}
-                                showTickButton={true}
-                                onToggleStatus={() => {
-                                  const nextStatus = event.status === "completed" ? "pending" : "completed";
-                                  updateEventStatus(event.id, event.date, nextStatus);
-                                }}
-                                onToggleMissed={() => {
-                                  const nextStatus = event.status === "missed" ? "pending" : "missed";
-                                  updateEventStatus(event.id, event.date, nextStatus);
-                                }}
-                              />
-                            ))}
+                            {selectedEvents.map((event) => renderEventCard(event))}
                             <button
                               type="button"
                               onClick={() => {
@@ -2890,23 +2868,7 @@ export default function Home() {
                         )
                       ) : todayEvents.length > 0 ? (
                         <div className="space-y-2.5 pb-2">
-                          {todayEvents.map((event) => (
-                            <EventCard
-                              event={event}
-                              isSelected={event.id === selectedEventId}
-                              key={event.id}
-                              onSelect={() => selectEvent(event)}
-                              showTickButton={true}
-                              onToggleStatus={() => {
-                                const nextStatus = event.status === "completed" ? "pending" : "completed";
-                                updateEventStatus(event.id, event.date, nextStatus);
-                              }}
-                              onToggleMissed={() => {
-                                const nextStatus = event.status === "missed" ? "pending" : "missed";
-                                updateEventStatus(event.id, event.date, nextStatus);
-                              }}
-                            />
-                          ))}
+                          {todayEvents.map((event) => renderEventCard(event))}
                           <button
                             type="button"
                             onClick={() => {
@@ -3062,6 +3024,23 @@ export default function Home() {
               </svg>
               <span>Details</span>
             </button>
+            {detectSportsEvent(popupState.event).isSports && (
+              <button
+                type="button"
+                onClick={() => {
+                  togglePinSportsEvent(popupState.event);
+                  setPopupState(null);
+                }}
+                className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  findPinnedMatchForEvent(popupState.event)
+                    ? "bg-[#00A19B] text-white hover:bg-[#008984]"
+                    : "text-[#00A19B] hover:bg-[#00A19B] hover:text-white"
+                }`}
+              >
+                <span aria-hidden="true">📌</span>
+                <span>{findPinnedMatchForEvent(popupState.event) ? "Unpin live score" : "Pin live score"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -3100,19 +3079,20 @@ export default function Home() {
 
 function EventDetailsPanel({
   event,
+  isSportsEvent = false,
+  isScorePinned = false,
+  onTogglePinScore,
   onClose,
 }: {
   event: CalendarEvent;
+  isSportsEvent?: boolean;
+  isScorePinned?: boolean;
+  onTogglePinScore?: () => void;
   onClose: () => void;
 }) {
   const repeatsMatch = event.additionalInformation?.match(/\[Repeats:\s*([^\]]+)\]/);
   const recurrenceLabel = repeatsMatch ? repeatsMatch[1] : null;
-  const cleanNotes = event.additionalInformation
-    ? event.additionalInformation
-        .replace(/\[Repeats:\s*[^\]]+\]/g, "")
-        .replace(/\[Status:\s*[^\]]+\]/g, "")
-        .trim()
-    : "";
+  const cleanNotes = stripEventMetadataTags(event.additionalInformation);
 
   return (
     <section className="side-panel detail-panel animate-rise delay-100">
@@ -3121,9 +3101,27 @@ function EventDetailsPanel({
           <p className="text-sm font-semibold text-[#00A19B]">Event details</p>
           <h2 className="mt-1 text-xl font-semibold">{event.title}</h2>
         </div>
-        <button className="form-close" type="button" onClick={onClose}>
-          Close
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {isSportsEvent && onTogglePinScore && (
+            <button
+              type="button"
+              aria-pressed={isScorePinned}
+              onClick={onTogglePinScore}
+              className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B] ${
+                isScorePinned
+                  ? "bg-[#00A19B] border-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
+                  : "bg-white/80 border-[#00A19B]/30 text-[#00A19B] hover:bg-[#00A19B]/10"
+              }`}
+              title={isScorePinned ? "Unpin live score" : "Pin live score"}
+            >
+              <span aria-hidden="true">📌</span>
+              <span>{isScorePinned ? "Pinned" : "Pin Live Score"}</span>
+            </button>
+          )}
+          <button className="form-close" type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
       </div>
 
       <dl className="detail-list">
@@ -3184,6 +3182,9 @@ function EventCard({
   onToggleStatus,
   onToggleMissed,
   showTickButton = false,
+  isSportsEvent = false,
+  isScorePinned = false,
+  onTogglePinScore,
 }: {
   event: CalendarEvent;
   inverted?: boolean;
@@ -3192,6 +3193,9 @@ function EventCard({
   onToggleStatus?: (e: React.MouseEvent) => void;
   onToggleMissed?: (e: React.MouseEvent) => void;
   showTickButton?: boolean;
+  isSportsEvent?: boolean;
+  isScorePinned?: boolean;
+  onTogglePinScore?: (e: React.MouseEvent) => void;
 }) {
   const isCompleted = event.status === "completed";
   const isMissed = event.status === "missed";
@@ -3248,9 +3252,29 @@ function EventCard({
         {event.location && <p className="text-xs opacity-70 truncate mt-0.5">{event.location}</p>}
       </div>
 
-      {showTickButton && (
+      {(showTickButton || (isSportsEvent && onTogglePinScore)) && (
         <div className="flex items-center gap-1.5 shrink-0">
-          {onToggleStatus && (
+          {isSportsEvent && onTogglePinScore && (
+            <button
+              type="button"
+              aria-pressed={isScorePinned}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePinScore(e);
+              }}
+              className={`min-h-[32px] px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B] ${
+                isScorePinned
+                  ? "border-[#00A19B] bg-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
+                  : "border-[#00A19B]/30 bg-white/80 text-[#00A19B] hover:border-[#00A19B] hover:bg-[#00A19B]/10"
+              }`}
+              title={isScorePinned ? "Unpin live score" : "Pin live score"}
+              aria-label={isScorePinned ? `Unpin live score for ${event.title}` : `Pin live score for ${event.title}`}
+            >
+              <span aria-hidden="true">📌</span>
+              <span>{isScorePinned ? "Pinned" : "Pin"}</span>
+            </button>
+          )}
+          {showTickButton && onToggleStatus && (
             <button
               type="button"
               onClick={(e) => {
@@ -3271,7 +3295,7 @@ function EventCard({
             </button>
           )}
 
-          {onToggleMissed && (
+          {showTickButton && onToggleMissed && (
             <button
               type="button"
               onClick={(e) => {

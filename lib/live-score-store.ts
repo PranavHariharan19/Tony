@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 export interface PinnedMatch {
   id: string;
+  providerMatchId?: string;
   title: string;
   sport?: "football" | "cricket" | "f1" | "kabaddi" | "other" | string;
   entityName?: string;
