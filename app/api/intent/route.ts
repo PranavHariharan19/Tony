@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { generateGeminiJson } from "@/lib/gemini-client";
 
 export async function POST(request: Request) {
   try {
@@ -34,40 +35,10 @@ Examples:
 Transcript: "${transcript}"
 `;
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-          },
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(`Gemini API error: ${response.statusText} ${JSON.stringify(errorData)}`);
-    }
-
-    const data = await response.json();
-    let jsonStr = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-
-    // Fallback: simple extraction if Ollama wraps in markdown block despite instructions
-    if (jsonStr.includes("```")) {
-      const match = jsonStr.match(/```json\s*([\s\S]*?)\s*```/);
-      if (match) {
-        jsonStr = match[1];
-      } else {
-        jsonStr = jsonStr.replace(/```/g, '');
-      }
-    }
-
-    const parsedJson = JSON.parse(jsonStr);
+    const parsedJson = (await generateGeminiJson([{ text: prompt }])) as Record<
+      string,
+      unknown
+    >;
 
     // Normalize fields from potential legacy outputs or LLM variations
     if (parsedJson.title && !parsedJson.event_name) {

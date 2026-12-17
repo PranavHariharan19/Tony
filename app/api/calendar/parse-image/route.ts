@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { generateGeminiJson } from "@/lib/gemini-client";
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
@@ -94,8 +95,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    if (!process.env.GEMINI_API_KEY?.trim()) {
       return NextResponse.json(
         { error: "GEMINI_API_KEY is not configured on the server." },
         { status: 500 }
@@ -130,52 +130,18 @@ Rules:
 6. If no events exist in the image, return {"events": []}.
 `;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+    const parsed = (await generateGeminiJson([
+      { text: prompt },
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                {
-                  inlineData: {
-                    mimeType: mimeType === "image/jpg" ? "image/jpeg" : mimeType,
-                    data: imageBase64,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-          },
-        }),
-      }
-    );
+        inlineData: {
+          mimeType: mimeType === "image/jpg" ? "image/jpeg" : mimeType,
+          data: imageBase64,
+        },
+      },
+    ])) as { events?: unknown } | unknown[];
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(`Gemini API error: ${response.statusText} ${JSON.stringify(errorData)}`);
-    }
-
-    const data = await response.json();
-    let jsonStr = data.candidates?.[0]?.content?.parts?.[0]?.text || '{"events": []}';
-
-    if (jsonStr.includes("```")) {
-      const match = jsonStr.match(/```json\s*([\s\S]*?)\s*```/i);
-      if (match) {
-        jsonStr = match[1];
-      } else {
-        jsonStr = jsonStr.replace(/```/g, "");
-      }
-    }
-
-    const parsed = JSON.parse(jsonStr);
-    const rawEvents = Array.isArray(parsed?.events)
-      ? parsed.events
+    const rawEvents = Array.isArray((parsed as { events?: unknown })?.events)
+      ? ((parsed as { events: unknown[] }).events)
       : Array.isArray(parsed)
       ? parsed
       : [];
