@@ -39,6 +39,8 @@ import {
   VaultLinkedItemPreviewModal,
 } from "@/components/vault-event-linker";
 import { EventToTimelineModal } from "@/components/event-to-timeline-modal";
+import { ImageEventImportModal } from "@/components/image-event-import-modal";
+import { ExtractedEventDraft, displayDateToIso } from "@/lib/image-event-parser";
 
 type CalendarEvent = {
   id: number | string;
@@ -527,6 +529,7 @@ export default function Home() {
   const [vaultSelectorTarget, setVaultSelectorTarget] = useState<"form" | "detail">("form");
   const [previewLinkedVaultRef, setPreviewLinkedVaultRef] = useState<LinkedVaultItemRef | null>(null);
   const [timelineTargetEvent, setTimelineTargetEvent] = useState<CalendarEvent | null>(null);
+  const [isUploadScheduleOpen, setIsUploadScheduleOpen] = useState(false);
 
   const findPinnedMatchForEvent = (event: CalendarEvent) => {
     const sportsInfo = detectSportsEvent(event);
@@ -1777,6 +1780,55 @@ export default function Home() {
       }
     } catch (err) {
       console.error("Could not update linked Vault items:", err);
+    }
+  }
+
+  async function handleConfirmUploadedScheduleEvents(drafts: ExtractedEventDraft[]) {
+    const payloads = drafts
+      .map((draft) => {
+        const isoDate = displayDateToIso(draft.date);
+        if (!draft.title.trim() || !isoDate) return null;
+        return {
+          event_name: draft.title.trim(),
+          event_date: isoDate,
+          event_time: draft.time.trim() || null,
+          additional_info: draft.notes.trim() || null,
+          user_id: user?.id,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    if (payloads.length === 0) return;
+
+    const { data, error } = await supabase
+      .from("events")
+      .insert(payloads)
+      .select("event_id,event_name,event_date,event_time,additional_info");
+
+    if (error) {
+      throw new Error(error.message || "Could not create extracted events.");
+    }
+
+    const insertedRows = (data ?? []) as EventRow[];
+    const createdEvents = insertedRows.map((row) => mapEventRow(row));
+
+    setEventsByDate((current) => {
+      const updated = { ...current };
+      for (const ev of createdEvents) {
+        updated[ev.date] = [...(updated[ev.date] ?? []), ev];
+      }
+      try {
+        localStorage.setItem("cached_calendar_events", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    if (createdEvents.length > 0) {
+      const sortedByDate = [...createdEvents].sort((a, b) => a.date.localeCompare(b.date));
+      const firstDate = parseDateKey(sortedByDate[0].date);
+      setSelectedDate(firstDate);
+      setActiveMonth(new Date(firstDate.getFullYear(), firstDate.getMonth(), 1));
+      setSelectedEventId(sortedByDate[0].id);
     }
   }
 
@@ -3059,7 +3111,7 @@ export default function Home() {
                   <div className="flex items-center justify-between border-b border-[#17211f]/10 pb-2 mb-2.5">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#00A19B]">Features</p>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -3083,6 +3135,29 @@ export default function Home() {
                         <path d="M14 5.5a.5.5 0 0 1 .5.5v8.5a.5.5 0 0 1-.5.5H2a.5.5 0 0 1-.5-.5V6a.5.5 0 0 1 .5-.5h12zm-3-4a.5.5 0 0 1 .5.5v1h1a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H2A1.5 1.5 0 0 1 .5 14.5v-9A1.5 1.5 0 0 1 2 4h1V3a.5.5 0 0 1 1 0v1h8V3a.5.5 0 0 1 .5-.5zM4.5 8a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1h-7zm0 2.5a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1h-7z"/>
                       </svg>
                       <span>Routine</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormMode(null);
+                        setIsDetailOpen(false);
+                        setIsRoutineOpen(false);
+                        setIsChatOpen(false);
+                        setIsUploadScheduleOpen(true);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-2xl border transition-all text-xs font-semibold cursor-pointer ${
+                        isUploadScheduleOpen
+                          ? "bg-[#00A19B] text-white border-[#00A19B] shadow-md shadow-[#00A19B]/30"
+                          : "bg-white/60 border-[#17211f]/10 text-[#17211f] hover:bg-white hover:border-[#00A19B]/40 active:scale-95 shadow-sm"
+                      }`}
+                      title="Upload Schedule from Image"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                        <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z"/>
+                      </svg>
+                      <span className="leading-tight text-center">Upload Schedule</span>
                     </button>
 
                     <Link
@@ -3252,6 +3327,16 @@ export default function Home() {
       <EventToTimelineModal
         event={timelineTargetEvent}
         onClose={() => setTimelineTargetEvent(null)}
+      />
+
+      <ImageEventImportModal
+        isOpen={isUploadScheduleOpen}
+        defaultDisplayDate={displayDate(dateKey(selectedDate))}
+        existingEvents={Object.values(eventsByDate)
+          .flat()
+          .map((ev) => ({ title: ev.title, date: ev.date }))}
+        onConfirmEvents={handleConfirmUploadedScheduleEvents}
+        onClose={() => setIsUploadScheduleOpen(false)}
       />
     </main>
   );

@@ -12,9 +12,10 @@ Traditional productivity apps are fragmented. Calendars require manual clicking,
 
 I wanted to consolidate everything into a single, cohesive dashboard with a **voice-first interface**:
 - Speak commands directly to schedule, reschedule, or find events.
+- Upload schedule images (timetables, flyers, or screenshots) to extract events, dates, and times into an editable confirmation list before saving.
 - Schedule flexible recurring events with custom intervals like "Every 2 days once".
 - Track daily routines that sync across mobile and desktop and auto-reset every day.
-- Store sensitive documents, receipts, and media inside an encrypted vault.
+- Store sensitive documents, receipts, timelines, and media inside an encrypted vault—and optionally link them to calendar events or archive events into Timeline Vaults.
 - Follow sports fixtures and pin real-time live scores across the entire app.
 
 ---
@@ -28,8 +29,9 @@ Powered by the **Gemini API**, the embedded assistant processes spoken or typed 
 - **Smart Queries**: *"Find all my dentist appointments from this month."*
 - **Voice Feedback**: Spoken audio confirmation for all assistant actions.
 
-### 📅 Interactive Calendar & Recurring Events
+### 📅 Interactive Calendar, Recurring Events & Image Schedule Scanner
 - **Full Calendar Views**: Month and year navigation with quick Jump-to-Today controls.
+- **Upload Schedule from Image**: Upload, drag-and-drop, or paste a schedule image from the Features dock; Gemini Vision extracts events, dates, and times into an editable confirmation modal (with duplicate detection and validation) before creating events on their respective dates and times.
 - **Recurring Events Engine**: Support for recurring schedules with *Daily*, *Weekly*, *Monthly*, *Annually*, and *Custom* frequencies (e.g., *"Every 2 days once"*, *"Every 3 weeks"*, *"Every other day"*).
 - **Recurrence Badges & Details**: Dedicated recurrence tags on event cards and clean recurrence breakdowns in event details.
 - **Category Filtering**: Instant filtering for *Quiz*, *Assignment*, and *Other* events.
@@ -42,9 +44,10 @@ Powered by the **Gemini API**, the embedded assistant processes spoken or typed 
 - **Time Pickers**: Add optional times for routine tasks.
 - **Automatic Daily Reset**: Tasks completed today automatically reset to unticked the next day based on completion timestamps.
 
-### 🛡️ Encrypted Vault & Media Storage
-- **Client-Side AES Encryption**: Zero-knowledge encryption for personal lockers, notes, and records.
-- **Media & Receipt Attachments**: Securely attach photos, receipts, and files directly to encrypted lockers.
+### 🛡️ Encrypted Vault, Timelines & Calendar Linking
+- **Client-Side AES Encryption**: Encrypted storage for personal lockers, notes, receipts, documents, media, and chronological timelines, with optional per-item password protection.
+- **Media, Receipt & Timeline Vaults**: Securely attach photos, receipts, and files, or organize milestones with Common Data inside Timeline Vaults.
+- **Vault ↔ Calendar Linking**: Optionally link Vault items directly to calendar events (and unlock/preview them right inside Event Details), or optionally archive and import calendar events into Timeline Vaults.
 - **Categorization & Search**: Filter and retrieve files and notes instantly.
 
 ### 🏆 Sports Fixture Tracker & Live Score Pinning
@@ -52,8 +55,9 @@ Powered by the **Gemini API**, the embedded assistant processes spoken or typed 
 - **Live Score Pinning**: Pin active matches from the Sports page to a floating live score pill that stays updated across all dashboard pages.
 
 ### 🗂️ Features Hub & Navigation
-- **Quick Action Cards**: Dedicated hub in the sidebar for instant access to *Routine*, *Vault*, and *Sports*.
+- **Quick Action Cards**: Dedicated hub in the sidebar for instant access to *Routine*, *Upload Schedule*, *Vault*, and *Sports*.
 - **Seamless Panel Switching**: Clean embedded panel views with 1-click close buttons.
+- **Global Keyboard Navigation**: `Alt+ArrowLeft` and `Alt+ArrowRight` navigation across routes.
 - **PWA Ready**: Installable on PC and mobile with offline caching and background service worker sync.
 
 ---
