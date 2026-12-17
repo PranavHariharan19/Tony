@@ -38,6 +38,7 @@ import {
   VaultLinkSelectorModal,
   VaultLinkedItemPreviewModal,
 } from "@/components/vault-event-linker";
+import { EventToTimelineModal } from "@/components/event-to-timeline-modal";
 
 type CalendarEvent = {
   id: number | string;
@@ -525,6 +526,7 @@ export default function Home() {
   const [isVaultSelectorOpen, setIsVaultSelectorOpen] = useState(false);
   const [vaultSelectorTarget, setVaultSelectorTarget] = useState<"form" | "detail">("form");
   const [previewLinkedVaultRef, setPreviewLinkedVaultRef] = useState<LinkedVaultItemRef | null>(null);
+  const [timelineTargetEvent, setTimelineTargetEvent] = useState<CalendarEvent | null>(null);
 
   const findPinnedMatchForEvent = (event: CalendarEvent) => {
     const sportsInfo = detectSportsEvent(event);
@@ -2673,6 +2675,7 @@ export default function Home() {
                     currentLinks.filter((l) => l.id !== vaultItemId)
                   );
                 }}
+                onAddToTimeline={() => setTimelineTargetEvent(selectedEvent)}
                 onClose={() => setIsDetailOpen(false)}
               />
             ) : searchQuery.trim().length > 0 ? (
@@ -3153,6 +3156,17 @@ export default function Home() {
               </svg>
               <span>Details</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTimelineTargetEvent(popupState.event);
+                setPopupState(null);
+              }}
+              className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#00A19B] hover:bg-[#00A19B] hover:text-white transition-all cursor-pointer"
+            >
+              <span aria-hidden="true">⏳</span>
+              <span>Add to Timeline</span>
+            </button>
             {detectSportsEvent(popupState.event).isSports && (
               <button
                 type="button"
@@ -3234,6 +3248,11 @@ export default function Home() {
           );
         }}
       />
+
+      <EventToTimelineModal
+        event={timelineTargetEvent}
+        onClose={() => setTimelineTargetEvent(null)}
+      />
     </main>
   );
 }
@@ -3247,6 +3266,7 @@ function EventDetailsPanel({
   onOpenVaultLinkSelector,
   onInspectVaultItem,
   onUnlinkVaultItem,
+  onAddToTimeline,
   onClose,
 }: {
   event: CalendarEvent;
@@ -3257,6 +3277,7 @@ function EventDetailsPanel({
   onOpenVaultLinkSelector?: () => void;
   onInspectVaultItem?: (ref: LinkedVaultItemRef) => void;
   onUnlinkVaultItem?: (id: string) => void;
+  onAddToTimeline?: () => void;
   onClose: () => void;
 }) {
   const repeatsMatch = event.additionalInformation?.match(/\[Repeats:\s*([^\]]+)\]/);
@@ -3285,6 +3306,17 @@ function EventDetailsPanel({
             >
               <span aria-hidden="true">📌</span>
               <span>{isScorePinned ? "Pinned" : "Pin Live Score"}</span>
+            </button>
+          )}
+          {onAddToTimeline && (
+            <button
+              type="button"
+              onClick={onAddToTimeline}
+              className="px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border border-[#00A19B]/30 bg-white/80 text-[#00A19B] hover:bg-[#00A19B] hover:text-white transition-all cursor-pointer"
+              title="Add this event to a Timeline Vault"
+            >
+              <span aria-hidden="true">⏳</span>
+              <span>To Timeline</span>
             </button>
           )}
           <button className="form-close" type="button" onClick={onClose}>

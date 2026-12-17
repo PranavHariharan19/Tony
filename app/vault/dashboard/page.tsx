@@ -631,6 +631,15 @@ export default function VaultDashboard() {
     );
   }
 
+  async function handleImportCalendarEvents(newEntries: TimelineEntry[]) {
+    if (!viewItem || newEntries.length === 0) return;
+    await persistTimelineViewUpdate(
+      [...viewItem.timelineEntries, ...newEntries],
+      viewItem.commonDataEntries,
+      "calendar events"
+    );
+  }
+
   async function handleSaveCommonDataEntries(nextCommonEntries: CommonDataEntry[]) {
     if (!viewItem) return;
     await persistTimelineViewUpdate(
@@ -1389,6 +1398,7 @@ export default function VaultDashboard() {
                   commonDataEntries={viewItem.commonDataEntries}
                   onPreviewMedia={setPreviewMedia}
                   onQuickAppend={handleQuickAppendTimeline}
+                  onImportCalendarEvents={handleImportCalendarEvents}
                   onSaveCommonDataEntries={handleSaveCommonDataEntries}
                 />
               ) : (

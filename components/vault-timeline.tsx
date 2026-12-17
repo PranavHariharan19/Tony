@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { stripEventMetadataTags } from "@/lib/sports-event";
 import {
   VaultAttachment,
   TimelineEntry,
@@ -887,13 +889,252 @@ export function TimelineEntriesPanel({
   );
 }
 
-type RightPanelMode = "none" | "add-entry" | "add-common" | "view-common" | "edit-common";
+type RightPanelMode =
+  | "none"
+  | "add-entry"
+  | "import-calendar"
+  | "add-common"
+  | "view-common"
+  | "edit-common";
+
+interface ImportableCalendarEvent {
+  event_id: string | number;
+  event_name: string;
+  event_date: string;
+  event_time: string | null;
+  additional_info: string | null;
+  status?: string | null;
+}
+
+function CalendarEventImportPanel({
+  existingEntries,
+  onImport,
+  onCancel,
+}: {
+  existingEntries: TimelineEntry[];
+  onImport: (entries: TimelineEntry[]) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [events, setEvents] = useState<ImportableCalendarEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadEvents = async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!active) return;
+        if (!user) {
+          setError("Sign in to load your calendar events.");
+          setLoading(false);
+          return;
+        }
+
+        const res = await supabase
+          .from("events")
+          .select("event_id,event_name,event_date,event_time,additional_info,status")
+          .eq("user_id", user.id)
+          .order("event_date", { ascending: false });
+
+        if (!active) return;
+        if (res.error) {
+          const fallback = await supabase
+            .from("events")
+            .select("event_id,event_name,event_date,event_time,additional_info")
+            .eq("user_id", user.id)
+            .order("event_date", { ascending: false });
+          if (!active) return;
+          if (fallback.error) {
+            setError(fallback.error.message);
+          } else {
+            setEvents((fallback.data || []) as ImportableCalendarEvent[]);
+          }
+        } else {
+          setEvents((res.data || []) as ImportableCalendarEvent[]);
+        }
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Failed to load calendar events");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void loadEvents();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const existingSignatures = new Set(
+    existingEntries.map((e) => `${toIsoDateKey(e.date)}::${(e.title || "").trim().toLowerCase()}`)
+  );
+
+  const filtered = events.filter((ev) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const notes = stripEventMetadataTags(ev.additional_info).toLowerCase();
+    const formattedDate = formatTimelineDate(ev.event_date);
+    return (
+      ev.event_name.toLowerCase().includes(q) ||
+      ev.event_date.includes(q) ||
+      formattedDate.includes(q) ||
+      notes.includes(q)
+    );
+  });
+
+  function toggleId(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function handleConfirmImport() {
+    if (selectedIds.size === 0) return;
+    setSaving(true);
+    try {
+      const selectedEvents = events.filter((ev) => selectedIds.has(String(ev.event_id)));
+      const newEntries: TimelineEntry[] = selectedEvents.map((ev) => ({
+        id: `tl_cal_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        date: toIsoDateKey(ev.event_date),
+        time: ev.event_time ? ev.event_time.slice(0, 5) : undefined,
+        title: ev.event_name,
+        text: stripEventMetadataTags(ev.additional_info),
+        attachments: [],
+        createdAt: new Date().toISOString(),
+      }));
+      await onImport(newEntries);
+      setSelectedIds(new Set());
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="bg-gray-50/90 border border-gray-200 rounded-2xl p-4 flex flex-col gap-3 h-full min-h-0">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-200/80 shrink-0">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#00A19B]">
+            Calendar Import
+          </p>
+          <p className="text-xs text-gray-500 font-medium">
+            Optionally select calendar events to add as milestones
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-xs font-bold text-gray-500 hover:text-gray-800 px-2 py-1 rounded-lg hover:bg-gray-200/60 cursor-pointer"
+        >
+          Cancel
+        </button>
+      </div>
+
+      <input
+        type="text"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search calendar events or dd/mm/yyyy..."
+        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-[#17211F] focus:outline-none focus:ring-2 focus:ring-[#00A19B]/40 shrink-0"
+      />
+
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+        {loading ? (
+          <div className="py-10 text-center text-xs font-semibold text-gray-400">
+            Loading calendar events...
+          </div>
+        ) : error ? (
+          <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-semibold text-red-600">
+            {error}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="py-10 text-center text-xs font-medium text-gray-400">
+            {events.length === 0 ? "No calendar events found." : "No matching calendar events."}
+          </div>
+        ) : (
+          filtered.map((ev) => {
+            const idStr = String(ev.event_id);
+            const checked = selectedIds.has(idStr);
+            const cleanNotes = stripEventMetadataTags(ev.additional_info);
+            const alreadyInTimeline = existingSignatures.has(
+              `${toIsoDateKey(ev.event_date)}::${ev.event_name.trim().toLowerCase()}`
+            );
+
+            return (
+              <button
+                key={idStr}
+                type="button"
+                onClick={() => toggleId(idStr)}
+                className={`w-full text-left rounded-xl border p-3 transition-all cursor-pointer flex items-start gap-2.5 ${
+                  checked
+                    ? "border-[#00A19B] bg-[#00A19B]/10"
+                    : "border-gray-200 bg-white hover:border-[#00A19B]/40"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => {}}
+                  className="mt-0.5 accent-[#00A19B] pointer-events-none"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#17211F] truncate">
+                      {ev.event_name}
+                    </span>
+                    {alreadyInTimeline && (
+                      <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500">
+                        In timeline
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-semibold text-[#00A19B] mt-0.5">
+                    {formatTimelineDate(ev.event_date)}
+                    {ev.event_time ? ` • ${ev.event_time.slice(0, 5)}` : ""}
+                  </p>
+                  {cleanNotes && (
+                    <p className="text-[11px] text-gray-500 line-clamp-2 mt-0.5">
+                      {cleanNotes}
+                    </p>
+                  )}
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      <button
+        type="button"
+        disabled={selectedIds.size === 0 || saving}
+        onClick={handleConfirmImport}
+        className="w-full rounded-xl bg-[#00A19B] py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#008984] transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+      >
+        {saving
+          ? "Importing..."
+          : selectedIds.size === 0
+          ? "Select events to add"
+          : `Add ${selectedIds.size} ${selectedIds.size === 1 ? "Event" : "Events"} to Timeline`}
+      </button>
+    </div>
+  );
+}
 
 interface TimelineViewerProps {
   entries: TimelineEntry[];
   commonDataEntries?: CommonDataEntry[];
   onPreviewMedia: (att: VaultAttachment) => void;
   onQuickAppend?: (entry: TimelineEntry) => Promise<void>;
+  onImportCalendarEvents?: (entries: TimelineEntry[]) => Promise<void>;
   onSaveCommonDataEntries?: (entries: CommonDataEntry[]) => Promise<void>;
 }
 
@@ -902,6 +1143,7 @@ export function TimelineViewer({
   commonDataEntries = [],
   onPreviewMedia,
   onQuickAppend,
+  onImportCalendarEvents,
   onSaveCommonDataEntries,
 }: TimelineViewerProps) {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
@@ -1055,6 +1297,19 @@ export function TimelineViewer({
             </button>
           )}
 
+          {onImportCalendarEvents && rightPanelMode !== "import-calendar" && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCommonEntry(null);
+                setRightPanelMode("import-calendar");
+              }}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[#00A19B]/10 text-[#00A19B] hover:bg-[#00A19B]/20 transition-colors cursor-pointer"
+            >
+              + From Calendar
+            </button>
+          )}
+
           {onQuickAppend && rightPanelMode !== "add-entry" && (
             <button
               type="button"
@@ -1096,6 +1351,17 @@ export function TimelineViewer({
         {/* Right Pane: Add Entry Form, Add/Edit Common Data Form, or Common Data Viewer */}
         {hasRightPanel && (
           <div className="w-full lg:w-5/12 shrink-0 max-h-[45vh] lg:max-h-none lg:h-full min-h-0 overflow-y-auto overscroll-contain border-b lg:border-b-0 lg:border-l border-gray-200 pb-4 lg:pb-0 lg:pl-6 pr-1">
+            {rightPanelMode === "import-calendar" && onImportCalendarEvents && (
+              <CalendarEventImportPanel
+                existingEntries={entries}
+                onImport={async (importedEntries) => {
+                  await onImportCalendarEvents(importedEntries);
+                  setRightPanelMode("none");
+                }}
+                onCancel={() => setRightPanelMode("none")}
+              />
+            )}
+
             {rightPanelMode === "add-entry" && onQuickAppend && (
               <TimelineEntryComposer
                 draft={quickDraft}
