@@ -29,6 +29,15 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { usePinnedMatches } from "@/lib/live-score-store";
 import { detectSportsEvent, stripEventMetadataTags } from "@/lib/sports-event";
+import {
+  LinkedVaultItemRef,
+  parseVaultLinks,
+  replaceVaultLinksInInfo,
+} from "@/lib/vault-event-link";
+import {
+  VaultLinkSelectorModal,
+  VaultLinkedItemPreviewModal,
+} from "@/components/vault-event-linker";
 
 type CalendarEvent = {
   id: number | string;
@@ -52,6 +61,7 @@ type EventFormValues = {
   recurrenceFrequency?: RecurrenceFrequency;
   recurrenceCustom?: string;
   recurrenceOccurrences?: number;
+  linkedVaultItems?: LinkedVaultItemRef[];
 };
 
 type EventFormMode = "add" | "reschedule" | null;
@@ -141,6 +151,7 @@ function createEmptyForm(date: string): EventFormValues {
     recurrenceFrequency: "daily",
     recurrenceCustom: "Every 2 days once",
     recurrenceOccurrences: 10,
+    linkedVaultItems: [],
   };
 }
 
@@ -511,6 +522,9 @@ export default function Home() {
   const [copiedEventId, setCopiedEventId] = useState<number | string | null>(null);
   const [sidePanelTab, setSidePanelTab] = useState<"selected" | "today">("selected");
   const [splitView, setSplitView] = useState(false);
+  const [isVaultSelectorOpen, setIsVaultSelectorOpen] = useState(false);
+  const [vaultSelectorTarget, setVaultSelectorTarget] = useState<"form" | "detail">("form");
+  const [previewLinkedVaultRef, setPreviewLinkedVaultRef] = useState<LinkedVaultItemRef | null>(null);
 
   const findPinnedMatchForEvent = (event: CalendarEvent) => {
     const sportsInfo = detectSportsEvent(event);
@@ -544,6 +558,7 @@ export default function Home() {
   const renderEventCard = (event: CalendarEvent) => {
     const sportsInfo = detectSportsEvent(event);
     const isScorePinned = sportsInfo.isSports ? Boolean(findPinnedMatchForEvent(event)) : false;
+    const vaultLinkCount = parseVaultLinks(event.additionalInformation).length;
 
     return (
       <EventCard
@@ -555,6 +570,7 @@ export default function Home() {
         isSportsEvent={sportsInfo.isSports}
         isScorePinned={isScorePinned}
         onTogglePinScore={() => togglePinSportsEvent(event)}
+        vaultLinkCount={vaultLinkCount}
         onToggleStatus={() => {
           const nextStatus = event.status === "completed" ? "pending" : "completed";
           updateEventStatus(event.id, event.date, nextStatus);
@@ -1570,6 +1586,7 @@ export default function Home() {
             recurrenceFrequency: "daily",
             recurrenceCustom: "Every 2 days once",
             recurrenceOccurrences: 10,
+            linkedVaultItems: parseVaultLinks(selectedEvent.additionalInformation),
           }
         : createEmptyForm(displayDate(dateKey(selectedDate))),
     );
@@ -1717,6 +1734,50 @@ export default function Home() {
     }
   }
 
+  async function updateEventVaultLinks(
+    targetEvent: CalendarEvent,
+    nextLinks: LinkedVaultItemRef[]
+  ) {
+    const nextAdditionalInfo = replaceVaultLinksInInfo(
+      targetEvent.additionalInformation,
+      nextLinks
+    );
+    const cleanLocation = stripEventMetadataTags(nextAdditionalInfo);
+
+    setEventsByDate((current) => {
+      const updated = {
+        ...current,
+        [targetEvent.date]: (current[targetEvent.date] ?? []).map((ev) =>
+          ev.id === targetEvent.id
+            ? {
+                ...ev,
+                additionalInformation: nextAdditionalInfo,
+                location: cleanLocation,
+              }
+            : ev
+        ),
+      };
+      try {
+        localStorage.setItem("cached_calendar_events", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      const { error } = await supabase
+        .from("events")
+        .update({ additional_info: nextAdditionalInfo || null })
+        .eq("event_id", targetEvent.id)
+        .eq("user_id", user?.id);
+
+      if (error) {
+        console.error("Could not update linked Vault items:", error.message);
+      }
+    } catch (err) {
+      console.error("Could not update linked Vault items:", err);
+    }
+  }
+
   async function submitEventForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -1737,6 +1798,10 @@ export default function Home() {
     setIsSubmitting(true);
 
     const eventDate = toDateKeyFromDisplay(formValues.date);
+    const notesWithVaultLinks = replaceVaultLinksInInfo(
+      formValues.additionalInformation.trim(),
+      formValues.linkedVaultItems ?? []
+    );
     const payload = {
       event_name:
         formMode === "reschedule" && selectedEvent
@@ -1744,7 +1809,7 @@ export default function Home() {
           : formValues.name.trim(),
       event_date: eventDate,
       event_time: formValues.time || null,
-      additional_info: formValues.additionalInformation.trim() || null,
+      additional_info: notesWithVaultLinks || null,
       user_id: user?.id,
     };
 
@@ -1758,8 +1823,9 @@ export default function Home() {
         );
 
         const recurrenceNote = `[Repeats: ${rule.label}]`;
-        const baseInfo = formValues.additionalInformation.trim();
-        const combinedNotes = baseInfo ? `${baseInfo}\n${recurrenceNote}` : recurrenceNote;
+        const combinedNotes = notesWithVaultLinks
+          ? `${notesWithVaultLinks}\n${recurrenceNote}`
+          : recurrenceNote;
 
         const payloads = dates.map((d) => ({
           event_name: formValues.name.trim(),
@@ -2508,6 +2574,56 @@ export default function Home() {
                     />
                   </label>
 
+                  <div className="flex flex-col gap-2 rounded-2xl border border-[#17211f]/10 bg-black/[0.02] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#17211f]">
+                        Vault items <span className="font-medium text-[#17211f]/50">(optional)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVaultSelectorTarget("form");
+                          setIsVaultSelectorOpen(true);
+                        }}
+                        className="rounded-full border border-[#00A19B]/30 bg-[#00A19B]/10 px-3 py-1 text-xs font-bold text-[#00A19B] hover:bg-[#00A19B] hover:text-white transition-colors cursor-pointer"
+                      >
+                        + Link Vault Item
+                      </button>
+                    </div>
+                    {(formValues.linkedVaultItems ?? []).length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {(formValues.linkedVaultItems ?? []).map((item) => (
+                          <span
+                            key={item.id}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#00A19B]/25 px-2.5 py-1 text-xs font-semibold text-[#17211f]"
+                          >
+                            <span aria-hidden="true">🔒</span>
+                            <span className="max-w-[160px] truncate">{item.title}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormValues((curr) => ({
+                                  ...curr,
+                                  linkedVaultItems: (curr.linkedVaultItems ?? []).filter(
+                                    (l) => l.id !== item.id
+                                  ),
+                                }))
+                              }
+                              className="text-[#17211f]/40 hover:text-red-500 font-bold cursor-pointer"
+                              aria-label={`Remove ${item.title}`}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#17211f]/50">
+                        Attach notes, tickets, or documents from your Vault.
+                      </p>
+                    )}
+                  </div>
+
                   <div className="flex items-center gap-3 mt-6 pt-4 border-t border-[#17211f]/10 form-buttons">
                     <button
                       type="button"
@@ -2544,6 +2660,19 @@ export default function Home() {
                 isSportsEvent={detectSportsEvent(selectedEvent).isSports}
                 isScorePinned={Boolean(findPinnedMatchForEvent(selectedEvent))}
                 onTogglePinScore={() => togglePinSportsEvent(selectedEvent)}
+                linkedVaultItems={parseVaultLinks(selectedEvent.additionalInformation)}
+                onOpenVaultLinkSelector={() => {
+                  setVaultSelectorTarget("detail");
+                  setIsVaultSelectorOpen(true);
+                }}
+                onInspectVaultItem={(ref) => setPreviewLinkedVaultRef(ref)}
+                onUnlinkVaultItem={(vaultItemId) => {
+                  const currentLinks = parseVaultLinks(selectedEvent.additionalInformation);
+                  updateEventVaultLinks(
+                    selectedEvent,
+                    currentLinks.filter((l) => l.id !== vaultItemId)
+                  );
+                }}
                 onClose={() => setIsDetailOpen(false)}
               />
             ) : searchQuery.trim().length > 0 ? (
@@ -3073,6 +3202,38 @@ export default function Home() {
           <div className="mx-auto -mt-1 h-2 w-2 rotate-45 border-b border-r border-[#17211f]/15 bg-[#f7f2ea]" />
         </div>
       )}
+
+      <VaultLinkSelectorModal
+        isOpen={isVaultSelectorOpen}
+        linkedItems={
+          vaultSelectorTarget === "form"
+            ? formValues.linkedVaultItems ?? []
+            : selectedEvent
+            ? parseVaultLinks(selectedEvent.additionalInformation)
+            : []
+        }
+        onChange={(nextLinks) => {
+          if (vaultSelectorTarget === "form") {
+            setFormValues((curr) => ({ ...curr, linkedVaultItems: nextLinks }));
+          } else if (selectedEvent) {
+            updateEventVaultLinks(selectedEvent, nextLinks);
+          }
+        }}
+        onClose={() => setIsVaultSelectorOpen(false)}
+      />
+
+      <VaultLinkedItemPreviewModal
+        linkedRef={previewLinkedVaultRef}
+        onClose={() => setPreviewLinkedVaultRef(null)}
+        onUnlink={(vaultItemId) => {
+          if (!selectedEvent) return;
+          const currentLinks = parseVaultLinks(selectedEvent.additionalInformation);
+          updateEventVaultLinks(
+            selectedEvent,
+            currentLinks.filter((l) => l.id !== vaultItemId)
+          );
+        }}
+      />
     </main>
   );
 }
@@ -3082,12 +3243,20 @@ function EventDetailsPanel({
   isSportsEvent = false,
   isScorePinned = false,
   onTogglePinScore,
+  linkedVaultItems = [],
+  onOpenVaultLinkSelector,
+  onInspectVaultItem,
+  onUnlinkVaultItem,
   onClose,
 }: {
   event: CalendarEvent;
   isSportsEvent?: boolean;
   isScorePinned?: boolean;
   onTogglePinScore?: () => void;
+  linkedVaultItems?: LinkedVaultItemRef[];
+  onOpenVaultLinkSelector?: () => void;
+  onInspectVaultItem?: (ref: LinkedVaultItemRef) => void;
+  onUnlinkVaultItem?: (id: string) => void;
   onClose: () => void;
 }) {
   const repeatsMatch = event.additionalInformation?.match(/\[Repeats:\s*([^\]]+)\]/);
@@ -3169,6 +3338,62 @@ function EventDetailsPanel({
             <dd>{cleanNotes}</dd>
           </div>
         )}
+        {(linkedVaultItems.length > 0 || onOpenVaultLinkSelector) && (
+          <div>
+            <dt className="sr-only">Linked Vault Items</dt>
+            <dd className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#17211f]/60">
+                  Linked Vault Items
+                </span>
+                {onOpenVaultLinkSelector && (
+                  <button
+                    type="button"
+                    onClick={onOpenVaultLinkSelector}
+                    className="rounded-full border border-[#00A19B]/30 bg-[#00A19B]/10 px-2.5 py-1 text-[11px] font-bold text-[#00A19B] hover:bg-[#00A19B] hover:text-white transition-colors cursor-pointer"
+                  >
+                    {linkedVaultItems.length > 0 ? "Edit Links" : "+ Link Vault"}
+                  </button>
+                )}
+              </div>
+              {linkedVaultItems.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {linkedVaultItems.map((ref) => (
+                    <div
+                      key={ref.id}
+                      className="inline-flex items-center rounded-full border border-[#00A19B]/30 bg-white/85 shadow-2xs overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onInspectVaultItem?.(ref)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-[#17211f] hover:bg-[#00A19B]/10 transition-colors cursor-pointer"
+                        title={`Open ${ref.title}`}
+                      >
+                        <span aria-hidden="true">🔒</span>
+                        <span className="max-w-[170px] truncate">{ref.title}</span>
+                      </button>
+                      {onUnlinkVaultItem && (
+                        <button
+                          type="button"
+                          onClick={() => onUnlinkVaultItem(ref.id)}
+                          className="pr-2.5 pl-1 py-1 text-xs font-bold text-[#17211f]/40 hover:text-red-500 transition-colors cursor-pointer"
+                          title={`Unlink ${ref.title}`}
+                          aria-label={`Unlink ${ref.title}`}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#17211f]/50">
+                  No Vault items linked yet.
+                </p>
+              )}
+            </dd>
+          </div>
+        )}
       </dl>
     </section>
   );
@@ -3185,6 +3410,7 @@ function EventCard({
   isSportsEvent = false,
   isScorePinned = false,
   onTogglePinScore,
+  vaultLinkCount = 0,
 }: {
   event: CalendarEvent;
   inverted?: boolean;
@@ -3196,6 +3422,7 @@ function EventCard({
   isSportsEvent?: boolean;
   isScorePinned?: boolean;
   onTogglePinScore?: (e: React.MouseEvent) => void;
+  vaultLinkCount?: number;
 }) {
   const isCompleted = event.status === "completed";
   const isMissed = event.status === "missed";
@@ -3225,6 +3452,15 @@ function EventCard({
                 <path d="M11 5.466V4H5a4 4 0 0 0-3.5 6.055 1 1 0 1 1-1.732 1A6 6 0 0 1 5 2h6V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384l-2.36 1.966a.25.25 0 0 1-.41-.192Zm3 5.068A6 6 0 0 1 11 14H5v1.466a.25.25 0 0 1-.41.192l-2.36-1.966a.25.25 0 0 1 0-.384l2.36-1.966a.25.25 0 0 1 .41.192V12h6a4 4 0 0 0 3.5-6.055 1 1 0 1 1 1.732-1A6 6 0 0 1 14 10.534Z"/>
               </svg>
               <span>Repeats</span>
+            </span>
+          )}
+          {vaultLinkCount > 0 && (
+            <span
+              className="text-[10px] text-[#17211f]/80 font-bold flex items-center gap-1 bg-[#17211f]/8 border border-[#17211f]/15 px-2 py-0.5 rounded-full shrink-0"
+              title={`${vaultLinkCount} linked Vault ${vaultLinkCount === 1 ? "item" : "items"}`}
+            >
+              <span aria-hidden="true">🔒</span>
+              <span>{vaultLinkCount}</span>
             </span>
           )}
         </div>

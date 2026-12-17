@@ -31,7 +31,7 @@ export function parseSportsTag(rawInfo?: string | null): { sport: string; matchI
 }
 
 /**
- * Strips internal calendar metadata tags (`[Repeats: ...]`, `[Status: ...]`, `[Sports: ...]`)
+ * Strips internal calendar metadata tags (`[Repeats: ...]`, `[Status: ...]`, `[Sports: ...]`, `[Vault: ...]`)
  * so only user-facing notes/venue text remain.
  */
 export function stripEventMetadataTags(rawInfo?: string | null): string {
@@ -40,6 +40,7 @@ export function stripEventMetadataTags(rawInfo?: string | null): string {
     .replace(/\[Repeats:\s*[^\]]+\]/gi, "")
     .replace(/\[Status:\s*[^\]]+\]/gi, "")
     .replace(/\[Sports:\s*[^\]]+\]/gi, "")
+    .replace(/\[Vault:\s*[^\]]+\]/gi, "")
     .trim();
 }
 

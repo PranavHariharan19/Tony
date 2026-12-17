@@ -61,6 +61,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = async () => {
+    try {
+      sessionStorage.removeItem("vault_session_unlocked");
+      sessionStorage.removeItem("vault_cached_items");
+    } catch {}
     await supabase.auth.signOut();
   };
 

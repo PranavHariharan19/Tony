@@ -212,6 +212,8 @@ export default function VaultDashboard() {
   const dragEnabled = !isBackupMode && searchQuery.trim().length === 0;
   const activeDragItem = activeDragId ? items.find((i) => i.id === activeDragId) ?? null : null;
 
+  const handledOpenParamRef = useRef(false);
+
   useEffect(() => {
     let hasCached = false;
     try {
@@ -224,6 +226,23 @@ export default function VaultDashboard() {
     } catch {}
     loadItems(hasCached);
   }, []);
+
+  useEffect(() => {
+    if (handledOpenParamRef.current || items.length === 0 || typeof window === "undefined") {
+      return;
+    }
+    const openId = new URLSearchParams(window.location.search).get("open");
+    if (!openId) {
+      handledOpenParamRef.current = true;
+      return;
+    }
+    const target = items.find((i) => i.id === openId);
+    if (target) {
+      handledOpenParamRef.current = true;
+      handleCardClick(target);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
 
   async function loadItems(silent = false) {
     if (!silent) setLoading(true);

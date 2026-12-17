@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import CryptoJS from "crypto-js";
 import { getVaultStatus, setupVault, verifyVault } from "./actions";
+import { markVaultSessionUnlocked } from "@/lib/vault-event-link";
 
 export default function VaultPage() {
   const router = useRouter();
@@ -84,6 +85,7 @@ export default function VaultPage() {
       } else {
         res = await verifyVault(newFormData);
         if (res?.success) {
+          markVaultSessionUnlocked();
           if (res.items) {
             try {
               sessionStorage.setItem("vault_cached_items", JSON.stringify(res.items));
