@@ -33,6 +33,8 @@ export function ImageEventImportModal({
   onClose,
 }: ImageEventImportModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const [lastFile, setLastFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
@@ -44,6 +46,9 @@ export function ImageEventImportModal({
   const [showFullImage, setShowFullImage] = useState(false);
 
   const resetModalState = useCallback(() => {
+    abortControllerRef.current?.abort("closed");
+    abortControllerRef.current = null;
+    setLastFile(null);
     setPreviewUrl(null);
     setFileName("");
     setIsDragging(false);
@@ -62,6 +67,17 @@ export function ImageEventImportModal({
   }, [isCreating, onClose, resetModalState]);
 
   const processFile = useCallback(async (file: File) => {
+    abortControllerRef.current?.abort("superseded");
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setLastFile(file);
+
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort("timeout");
+    }, 35000);
+
     setParseError(null);
     setIsParsing(true);
     setHasParsed(false);
@@ -69,6 +85,7 @@ export function ImageEventImportModal({
 
     try {
       const prepared = await prepareImageForParsing(file);
+      if (abortControllerRef.current !== controller) return;
       setPreviewUrl(prepared.previewUrl);
 
       const now = new Date();
@@ -80,6 +97,7 @@ export function ImageEventImportModal({
       const res = await fetch("/api/calendar/parse-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           imageBase64: prepared.base64Data,
           mimeType: prepared.mimeType,
@@ -89,6 +107,7 @@ export function ImageEventImportModal({
       });
 
       const data = await res.json();
+      if (abortControllerRef.current !== controller) return;
       if (!res.ok) {
         throw new Error(data?.error || "Failed to parse schedule image.");
       }
@@ -97,9 +116,19 @@ export function ImageEventImportModal({
       setDrafts(toExtractedDrafts(parsedEvents));
       setHasParsed(true);
     } catch (err) {
-      setParseError(err instanceof Error ? err.message : "Failed to parse image.");
+      if (abortControllerRef.current !== controller) return;
+      if (timedOut) {
+        setParseError("Scanning timed out after 35 seconds. Please retry or try a smaller/clearer image.");
+      } else if (err instanceof Error && err.name === "AbortError") {
+        return;
+      } else {
+        setParseError(err instanceof Error ? err.message : "Failed to parse image.");
+      }
     } finally {
-      setIsParsing(false);
+      clearTimeout(timeoutId);
+      if (abortControllerRef.current === controller) {
+        setIsParsing(false);
+      }
     }
   }, []);
 
@@ -326,13 +355,26 @@ export function ImageEventImportModal({
                     {parseError && (
                       <div className="rounded-2xl border border-[#e06a67]/30 bg-[#e06a67]/10 p-3.5 text-xs font-semibold text-[#b24845] flex items-center justify-between gap-2">
                         <span>{parseError}</span>
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="shrink-0 underline font-bold cursor-pointer"
-                        >
-                          Try another
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {lastFile && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void processFile(lastFile);
+                              }}
+                              className="underline font-bold cursor-pointer"
+                            >
+                              Retry
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="underline font-bold cursor-pointer"
+                          >
+                            Try another
+                          </button>
+                        </div>
                       </div>
                     )}
 
