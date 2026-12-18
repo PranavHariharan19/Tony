@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { generateGeminiJson } from "@/lib/gemini-client";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/jpg",

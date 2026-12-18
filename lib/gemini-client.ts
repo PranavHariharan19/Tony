@@ -46,6 +46,9 @@ export async function generateGeminiJson(parts: GeminiPart[]): Promise<unknown> 
             contents: [{ parts }],
             generationConfig: {
               responseMimeType: "application/json",
+              ...(model === "gemini-3.5-flash-lite"
+                ? { thinkingConfig: { thinkingLevel: "low" } }
+                : {}),
             },
           }),
         }

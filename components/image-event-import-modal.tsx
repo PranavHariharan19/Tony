@@ -34,7 +34,7 @@ export function ImageEventImportModal({
 }: ImageEventImportModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const [lastFile, setLastFile] = useState<File | null>(null);
+  const lastFileRef = useRef<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
@@ -48,7 +48,7 @@ export function ImageEventImportModal({
   const resetModalState = useCallback(() => {
     abortControllerRef.current?.abort("closed");
     abortControllerRef.current = null;
-    setLastFile(null);
+    lastFileRef.current = null;
     setPreviewUrl(null);
     setFileName("");
     setIsDragging(false);
@@ -70,7 +70,7 @@ export function ImageEventImportModal({
     abortControllerRef.current?.abort("superseded");
     const controller = new AbortController();
     abortControllerRef.current = controller;
-    setLastFile(file);
+    lastFileRef.current = file;
 
     let timedOut = false;
     const timeoutId = setTimeout(() => {
@@ -106,10 +106,23 @@ export function ImageEventImportModal({
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: { events?: unknown; error?: string } | null = null;
+      try {
+        data = rawText ? (JSON.parse(rawText) as { events?: unknown; error?: string }) : null;
+      } catch {
+        data = null;
+      }
+
       if (abortControllerRef.current !== controller) return;
       if (!res.ok) {
-        throw new Error(data?.error || "Failed to parse schedule image.");
+        const fallbackMsg =
+          res.status === 504
+            ? "Server timed out while parsing the schedule image (504). Please retry or crop the image."
+            : res.status === 413
+            ? "Uploaded image is too large for the server (413). Please try a smaller image."
+            : `Failed to parse schedule image (HTTP ${res.status}).`;
+        throw new Error(data?.error || fallbackMsg);
       }
 
       const parsedEvents = (Array.isArray(data?.events) ? data.events : []) as ParsedImageEvent[];
@@ -214,9 +227,8 @@ export function ImageEventImportModal({
       onClick={handleClose}
     >
       <div
-        className={`bg-[#f7f2ea] border border-[#17211f]/15 rounded-3xl p-5 sm:p-6 w-full shadow-2xl flex flex-col max-h-[90vh] ${
-          previewUrl ? "max-w-5xl" : "max-w-xl"
-        }`}
+        className={`bg-[#f7f2ea] border border-[#17211f]/15 rounded-3xl p-5 sm:p-6 w-full shadow-2xl flex flex-col max-h-[90vh] ${previewUrl ? "max-w-5xl" : "max-w-xl"
+          }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -275,16 +287,15 @@ export function ImageEventImportModal({
                 if (dropped) void processFile(dropped);
               }}
               onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-3xl p-10 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-3 ${
-                isDragging
+              className={`border-2 border-dashed rounded-3xl p-10 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-3 ${isDragging
                   ? "border-[#00A19B] bg-[#00A19B]/10 scale-[0.99]"
                   : "border-[#17211f]/20 bg-white/60 hover:border-[#00A19B]/60 hover:bg-white/90"
-              }`}
+                }`}
             >
               <div className="h-14 w-14 rounded-2xl bg-[#00A19B]/15 text-[#00A19B] flex items-center justify-center">
                 <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="currentColor" viewBox="0 0 16 16">
-                  <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
-                  <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z"/>
+                  <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z" />
+                  <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z" />
                 </svg>
               </div>
               <div>
@@ -356,11 +367,13 @@ export function ImageEventImportModal({
                       <div className="rounded-2xl border border-[#e06a67]/30 bg-[#e06a67]/10 p-3.5 text-xs font-semibold text-[#b24845] flex items-center justify-between gap-2">
                         <span>{parseError}</span>
                         <div className="flex items-center gap-2 shrink-0">
-                          {lastFile && (
+                          {lastFileRef.current && (
                             <button
                               type="button"
                               onClick={() => {
-                                void processFile(lastFile);
+                                if (lastFileRef.current) {
+                                  void processFile(lastFileRef.current);
+                                }
                               }}
                               className="underline font-bold cursor-pointer"
                             >
@@ -434,13 +447,12 @@ export function ImageEventImportModal({
                           return (
                             <div
                               key={draft.draftId}
-                              className={`rounded-2xl border p-3.5 transition-all space-y-2.5 ${
-                                !draft.included
+                              className={`rounded-2xl border p-3.5 transition-all space-y-2.5 ${!draft.included
                                   ? "border-[#17211f]/10 bg-white/40 opacity-60"
                                   : !titleValid || !dateValid || !timeValid
-                                  ? "border-amber-400 bg-amber-50/70"
-                                  : "border-[#17211f]/10 bg-white/90 shadow-2xs"
-                              }`}
+                                    ? "border-amber-400 bg-amber-50/70"
+                                    : "border-[#17211f]/10 bg-white/90 shadow-2xs"
+                                }`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -492,11 +504,10 @@ export function ImageEventImportModal({
                                       updateDraft(draft.draftId, { title: e.target.value })
                                     }
                                     placeholder="Event title..."
-                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold text-[#17211f] focus:border-[#00A19B] focus:outline-none ${
-                                      draft.included && !titleValid
+                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold text-[#17211f] focus:border-[#00A19B] focus:outline-none ${draft.included && !titleValid
                                         ? "border-red-400"
                                         : "border-[#17211f]/15"
-                                    }`}
+                                      }`}
                                   />
                                 </div>
 
@@ -511,11 +522,10 @@ export function ImageEventImportModal({
                                       updateDraft(draft.draftId, { date: e.target.value })
                                     }
                                     placeholder="dd/mm/yyyy"
-                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold text-[#17211f] focus:border-[#00A19B] focus:outline-none ${
-                                      draft.included && !dateValid
+                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold text-[#17211f] focus:border-[#00A19B] focus:outline-none ${draft.included && !dateValid
                                         ? "border-red-400"
                                         : "border-[#17211f]/15"
-                                    }`}
+                                      }`}
                                   />
                                 </div>
 
@@ -530,11 +540,10 @@ export function ImageEventImportModal({
                                       updateDraft(draft.draftId, { time: e.target.value })
                                     }
                                     placeholder="Optional"
-                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold text-[#17211f] focus:border-[#00A19B] focus:outline-none ${
-                                      draft.included && !timeValid
+                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold text-[#17211f] focus:border-[#00A19B] focus:outline-none ${draft.included && !timeValid
                                         ? "border-red-400"
                                         : "border-[#17211f]/15"
-                                    }`}
+                                      }`}
                                   />
                                 </div>
                               </div>
@@ -596,8 +605,7 @@ export function ImageEventImportModal({
             >
               {isCreating
                 ? "Creating Events..."
-                : `Confirm & Create ${includedDrafts.length || ""} ${
-                    includedDrafts.length === 1 ? "Event" : "Events"
+                : `Confirm & Create ${includedDrafts.length || ""} ${includedDrafts.length === 1 ? "Event" : "Events"
                   }`.trim()}
             </button>
           </div>

@@ -81,8 +81,8 @@ export async function prepareImageForParsing(file: File): Promise<{
 
   const rawDataUrl = await readDataUrl();
 
-  // Resize/compress large images via canvas so API requests stay fast and compact
-  const shouldCompress = file.size > 900 * 1024 && file.type !== "image/gif";
+  // Resize/compress larger images via canvas so production uploads stay under serverless body limits and parse fast
+  const shouldCompress = file.size > 350 * 1024 && file.type !== "image/gif";
   let finalDataUrl = rawDataUrl;
   let finalMimeType = file.type || "image/jpeg";
 
@@ -90,7 +90,7 @@ export async function prepareImageForParsing(file: File): Promise<{
     finalDataUrl = await new Promise<string>((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 1600;
+        const maxDim = 1280;
         let width = img.width;
         let height = img.height;
         if (width > maxDim || height > maxDim) {
@@ -107,7 +107,7 @@ export async function prepareImageForParsing(file: File): Promise<{
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         ctx?.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
+        resolve(canvas.toDataURL("image/jpeg", 0.8));
       };
       img.onerror = () => reject(new Error("Could not decode image for compression."));
       img.src = rawDataUrl;

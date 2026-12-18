@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { generateGeminiJson } from "@/lib/gemini-client";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const { transcript } = await request.json();
