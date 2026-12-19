@@ -1,4 +1,4 @@
-# 🎙️ My Personal AI Dashboard
+# 🎙️ My Personal AI Dashboard(Tony)
 
 I built this project to solve my own daily organization and productivity needs. I wanted a single, unified personal dashboard where I could manage my schedule, keep track of daily recurring routines, store my private documents, and follow my favorite sports teams—all with a voice-first philosophy and a clean, responsive UI.
 
