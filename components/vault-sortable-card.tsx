@@ -11,15 +11,18 @@ export interface VaultItemRecord {
   item_password_hash: string | null;
   created_at: string;
   position?: number | null;
+  is_pinned?: boolean | null;
 }
 
 interface VaultCardContentProps {
   item: VaultItemRecord;
   isBackupMode: boolean;
   isSelected: boolean;
+  isPinned?: boolean;
   dragEnabled: boolean;
   isOverlay?: boolean;
   onCardClick: () => void;
+  onTogglePin?: () => void;
   onEditClick: () => void;
   onDeleteClick: () => void;
 }
@@ -28,9 +31,11 @@ export function VaultCardContent({
   item,
   isBackupMode,
   isSelected,
+  isPinned = false,
   dragEnabled,
   isOverlay = false,
   onCardClick,
+  onTogglePin,
   onEditClick,
   onDeleteClick,
 }: VaultCardContentProps) {
@@ -78,18 +83,41 @@ export function VaultCardContent({
 
       {!isBackupMode && !isOverlay && (
         <div
-          className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity"
+          className="absolute top-4 right-4 flex gap-2"
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
         >
+          {onTogglePin && (
+            <button
+              type="button"
+              aria-pressed={isPinned}
+              aria-label={isPinned ? `Unpin ${item.title} from Calendar` : `Pin ${item.title} to Calendar`}
+              title={isPinned ? "Pinned to Calendar (click to unpin)" : "Pin to Calendar"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePin();
+              }}
+              className={`p-2 rounded-full shadow-sm cursor-pointer transition-all ${
+                isPinned
+                  ? "opacity-100 bg-[#00A19B] text-white hover:bg-[#008984]"
+                  : "opacity-0 group-hover:opacity-100 text-[#17211F]/35 hover:text-[#00A19B] bg-white/80"
+              }`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354" />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onEditClick();
             }}
-            className="p-2 text-[#17211F]/30 hover:text-[#00A19B] bg-white/80 rounded-full shadow-sm cursor-pointer"
+            className="p-2 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity text-[#17211F]/30 hover:text-[#00A19B] bg-white/80 rounded-full shadow-sm cursor-pointer"
+            aria-label={`Edit ${item.title}`}
+            title="Edit locker"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
               <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z" />
@@ -101,7 +129,9 @@ export function VaultCardContent({
               e.stopPropagation();
               onDeleteClick();
             }}
-            className="p-2 text-[#17211F]/30 hover:text-red-500 bg-white/80 rounded-full shadow-sm cursor-pointer"
+            className="p-2 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity text-[#17211F]/30 hover:text-red-500 bg-white/80 rounded-full shadow-sm cursor-pointer"
+            aria-label={`Delete ${item.title}`}
+            title="Delete locker"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="16" fill="currentColor" viewBox="0 0 16 16">
               <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z" />

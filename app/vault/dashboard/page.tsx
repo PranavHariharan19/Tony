@@ -27,8 +27,10 @@ import {
   updateVaultItem,
   deleteVaultItem,
   updateVaultItemsOrder,
+  toggleVaultItemPin,
 } from "../actions";
 import { SortableVaultCard, VaultCardContent } from "@/components/vault-sortable-card";
+import { usePinnedVaultItems } from "@/lib/pinned-vault-store";
 import {
   VaultCategory,
   VaultAttachment,
@@ -54,6 +56,7 @@ interface VaultItem {
   item_password_hash: string | null;
   created_at: string;
   position?: number | null;
+  is_pinned?: boolean | null;
 }
 
 const VAULT_ORDER_STORAGE_KEY = "vault_items_order";
@@ -94,6 +97,9 @@ const VAULT_CATEGORIES: { id: VaultCategory; label: string; icon: string }[] = [
 export default function VaultDashboard() {
   const [items, setItems] = useState<VaultItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const { pinnedItems, togglePin, unpinItem, syncWithServerItems } =
+    usePinnedVaultItems();
+  const pinnedIdSet = new Set(pinnedItems.map((p) => p.id));
   
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createFormLoading, setCreateFormLoading] = useState(false);
@@ -250,6 +256,7 @@ export default function VaultDashboard() {
     if (res.items) {
       const ordered = applySavedOrder(res.items as VaultItem[]);
       setItems(ordered);
+      syncWithServerItems(ordered);
       try {
         sessionStorage.setItem("vault_cached_items", JSON.stringify(ordered));
         localStorage.setItem(
@@ -259,6 +266,20 @@ export default function VaultDashboard() {
       } catch {}
     }
     setLoading(false);
+  }
+
+  async function handleTogglePinItem(item: Pick<VaultItem, "id" | "title" | "requires_item_password" | "created_at">) {
+    const nextPinned = togglePin(item);
+    setItems((prev) => {
+      const updated = prev.map((i) =>
+        i.id === item.id ? { ...i, is_pinned: nextPinned } : i
+      );
+      try {
+        sessionStorage.setItem("vault_cached_items", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    await toggleVaultItemPin(item.id, nextPinned);
   }
 
   async function handleCardDragEnd(event: DragEndEvent) {
@@ -684,6 +705,7 @@ export default function VaultDashboard() {
     if (res.error) {
       alert("Failed to delete: " + res.error);
     } else {
+      unpinItem(itemToDelete.id);
       setItemToDelete(null);
       loadItems(true);
     }
@@ -980,6 +1002,7 @@ export default function VaultDashboard() {
                         item={item}
                         isBackupMode={isBackupMode}
                         isSelected={selectedItems.has(item.id)}
+                        isPinned={pinnedIdSet.has(item.id)}
                         dragEnabled={dragEnabled}
                         onCardClick={() => {
                           if (isBackupMode) {
@@ -991,6 +1014,7 @@ export default function VaultDashboard() {
                             handleCardClick(item);
                           }
                         }}
+                        onTogglePin={() => void handleTogglePinItem(item)}
                         onEditClick={() => {
                           if (item.requires_item_password) {
                             setPasswordPromptItem({ item, action: "edit" });
@@ -1016,6 +1040,7 @@ export default function VaultDashboard() {
                       item={activeDragItem}
                       isBackupMode={isBackupMode}
                       isSelected={selectedItems.has(activeDragItem.id)}
+                      isPinned={pinnedIdSet.has(activeDragItem.id)}
                       dragEnabled={dragEnabled}
                       isOverlay
                       onCardClick={() => {}}
@@ -1354,8 +1379,8 @@ export default function VaultDashboard() {
             }`}
           >
             <div className="flex items-start justify-between gap-4 mb-4 pr-8 shrink-0">
-              <div>
-                <div className="flex items-center gap-2 mb-1.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                   <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#00A19B]/10 text-[#00A19B]">
                     {viewItem.category === "timeline"
                       ? "⏳ Timeline"
@@ -1375,6 +1400,26 @@ export default function VaultDashboard() {
                 </div>
                 <h2 className="text-2xl font-bold text-[#17211F]">{viewItem.title}</h2>
               </div>
+              <button
+                type="button"
+                aria-pressed={pinnedIdSet.has(viewItem.id)}
+                onClick={() => void handleTogglePinItem(viewItem)}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
+                  pinnedIdSet.has(viewItem.id)
+                    ? "bg-[#00A19B] border-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
+                    : "bg-white border-[#00A19B]/30 text-[#00A19B] hover:bg-[#00A19B]/10"
+                }`}
+                title={
+                  pinnedIdSet.has(viewItem.id)
+                    ? "Unpin from Calendar"
+                    : "Pin to Calendar"
+                }
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354" />
+                </svg>
+                <span>{pinnedIdSet.has(viewItem.id) ? "Pinned" : "Pin to Calendar"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setViewItem(null)}

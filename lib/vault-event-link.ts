@@ -14,6 +14,7 @@ export interface VaultItemSummary {
   item_password_hash: string | null;
   created_at: string;
   position?: number | null;
+  is_pinned?: boolean | null;
 }
 
 const VAULT_TAG_REGEX = /\[Vault:\s*([^\]|]+?)(?:\|([^\]]*))?\]/gi;

@@ -40,6 +40,7 @@ import {
 } from "@/components/vault-event-linker";
 import { EventToTimelineModal } from "@/components/event-to-timeline-modal";
 import { ImageEventImportModal } from "@/components/image-event-import-modal";
+import { PinnedVaultPanel } from "@/components/pinned-vault-panel";
 import { ExtractedEventDraft, displayDateToIso } from "@/lib/image-event-parser";
 
 type CalendarEvent = {
@@ -3105,6 +3106,9 @@ export default function Home() {
                     </div>
                   )}
                 </section>
+
+                {/* Pinned Vault Items */}
+                <PinnedVaultPanel />
 
                 {/* Features Dock */}
                 <section className="side-panel animate-rise delay-200 shrink-0 py-3.5 px-4">

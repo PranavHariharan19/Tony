@@ -242,3 +242,24 @@ export async function deleteVaultItem(id: string) {
     return { error: err.message || 'Internal Server Error' }
   }
 }
+
+export async function toggleVaultItemPin(id: string, isPinned: boolean) {
+  try {
+    const supabase = await getSupabase()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'Unauthorized' }
+
+    const { error } = await supabase
+      .from('vault_items')
+      .update({ is_pinned: isPinned })
+      .eq('id', id)
+      .eq('user_id', user.id)
+
+    if (error) {
+      return { error: error.message, fallback: true }
+    }
+    return { success: true }
+  } catch (err: any) {
+    return { error: err.message || 'Internal Server Error', fallback: true }
+  }
+}

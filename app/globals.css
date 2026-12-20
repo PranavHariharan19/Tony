@@ -626,3 +626,25 @@ button:active:not(:disabled) {
   -webkit-text-security: none !important;
 }
 
+dialog.vault-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.vault-modal::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.vault-lightbox:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.vault-lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
