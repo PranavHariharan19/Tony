@@ -45,7 +45,7 @@ export function stripEventMetadataTags(rawInfo?: string | null): string {
 }
 
 const CRICKET_KEYWORDS =
-  /\b(cricket|ipl|t20|odi|test\s+match|icc|bcci|cwc|asia\s+cup|champions\s+trophy|super\s+kings|knight\s+riders|royal\s+challengers|mumbai\s+indians|sunrisers|capitals|royals|titans|super\s+giants|border-gavaskar|ashes|big\s+bash|cpl|psl|sa20|wpl)\b/i;
+  /\b(cricket|ipl|t20is?|wt20is?|t20s?|odis?|test\s+match|\d+(?:st|nd|rd|th)\s+test|tour\s+of|wtc|ranji|duleep|vijay\s+hazare|syed\s+mushtaq|icc|bcci|cwc|asia\s+cup|champions\s+trophy|super\s+kings|knight\s+riders|royal\s+challengers|mumbai\s+indians|sunrisers|capitals|royals|titans|super\s+giants|border-gavaskar|ashes|big\s+bash|cpl|psl|sa20|wpl)\b/i;
 
 const F1_KEYWORDS = /\b(grand\s+prix|formula\s*1|\bf1\b|qualifying|sprint\s+race)\b/i;
 
@@ -64,16 +64,28 @@ export function detectSportsEvent(event: {
   location?: string;
   additionalInformation?: string;
 }): SportsEventInfo {
+  const combined = `${event.title || ""} ${event.location || ""} ${stripEventMetadataTags(event.additionalInformation)}`.trim();
   const tagged = parseSportsTag(event.additionalInformation);
+
   if (tagged) {
+    // Override a stale default "football" tag when the event text clearly indicates another sport
+    if (tagged.sport === "football") {
+      if (CRICKET_KEYWORDS.test(combined)) {
+        return { isSports: true, sport: "cricket", matchId: tagged.matchId };
+      }
+      if (F1_KEYWORDS.test(combined)) {
+        return { isSports: true, sport: "f1", matchId: tagged.matchId };
+      }
+      if (KABADDI_KEYWORDS.test(combined)) {
+        return { isSports: true, sport: "kabaddi", matchId: tagged.matchId };
+      }
+    }
     return {
       isSports: true,
       sport: tagged.sport,
       matchId: tagged.matchId,
     };
   }
-
-  const combined = `${event.title || ""} ${event.location || ""} ${stripEventMetadataTags(event.additionalInformation)}`.trim();
 
   if (CRICKET_KEYWORDS.test(combined)) {
     return { isSports: true, sport: "cricket" };
