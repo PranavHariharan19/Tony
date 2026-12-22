@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import Link from "next/link";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
@@ -23,8 +22,35 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { usePinnedMatches } from "@/lib/live-score-store";
-import { buildSportsTag } from "@/lib/sports-event";
+import { buildSportsTag, detectSportsEvent, stripEventMetadataTags } from "@/lib/sports-event";
 import { AppSidebar } from "@/components/app-sidebar";
+
+type UpcomingSportsEvent = {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  time: string;
+  notes: string;
+  sport: string;
+};
+
+function formatNextUpDateLabel(isoDate: string, time: string): { label: string; isToday: boolean } {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const eventDate = new Date(y, m - 1, d);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((eventDate.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24));
+  const datePart =
+    diffDays === 0
+      ? "Today"
+      : diffDays === 1
+      ? "Tomorrow"
+      : eventDate.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return {
+    label: time ? `${datePart} · ${time}` : datePart,
+    isToday: diffDays === 0,
+  };
+}
 
 type FavoriteEntity = {
   id: string;
@@ -100,11 +126,15 @@ function getSportMeta(sport: string) {
 function SortableItem({
   entity,
   index = 0,
+  subtitle,
+  highlightNext = false,
   onClick,
   isSelected,
 }: {
   entity: FavoriteEntity;
   index?: number;
+  subtitle?: string;
+  highlightNext?: boolean;
   onClick: () => void;
   isSelected: boolean;
 }) {
@@ -138,21 +168,21 @@ function SortableItem({
           animationDelay: `${Math.min(index * 50, 450)}ms`,
         }}
         onClick={onClick}
-        className={`animate-premium-reveal group relative overflow-hidden rounded-2xl p-6 cursor-pointer border transition-all duration-300 ${
+        className={`animate-premium-reveal group relative overflow-hidden rounded-2xl p-5 cursor-pointer border transition-all duration-300 ${
           isSelected
             ? "border-[#00A19B] bg-gradient-to-br from-[#00A19B]/15 via-white/90 to-[#00A19B]/5 shadow-xl shadow-[#00A19B]/20 scale-[1.02] ring-2 ring-[#00A19B]/40"
-            : "bg-white/75 backdrop-blur-md border-white/80 shadow-[0_4px_20px_-4px_rgba(23,33,31,0.06)] hover:-translate-y-1.5 hover:bg-white/95 hover:border-[#00A19B]/30 hover:shadow-[0_20px_40px_-15px_rgba(0,161,155,0.18)]"
+            : "bg-white/75 backdrop-blur-md border-white/80 shadow-[0_4px_20px_-4px_rgba(23,33,31,0.06)] hover:-translate-y-1 hover:bg-white/95 hover:border-[#00A19B]/30 hover:shadow-[0_20px_40px_-15px_rgba(0,161,155,0.18)]"
         } ${isDragging ? "shadow-2xl ring-2 ring-[#00A19B] cursor-grabbing" : ""}`}
       >
         {/* Subtle ambient light orb */}
         <div
-          className={`absolute -right-8 -top-8 h-32 w-32 rounded-full bg-gradient-to-br ${meta.glowGradient} blur-2xl transition-all duration-500 group-hover:scale-150 group-hover:opacity-100 opacity-60 pointer-events-none`}
+          className={`absolute -right-8 -top-8 h-28 w-28 rounded-full bg-gradient-to-br ${meta.glowGradient} blur-2xl transition-all duration-500 group-hover:scale-150 group-hover:opacity-100 opacity-55 pointer-events-none`}
         />
 
-        <div className="relative z-10 flex flex-col gap-3.5">
-          <div className="flex items-center justify-between">
+        <div className="relative z-10 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold border capitalize shadow-2xs ${meta.badgeClass}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold border capitalize shadow-2xs ${meta.badgeClass}`}
             >
               {meta.icon}
               <span>{meta.label}</span>
@@ -178,14 +208,21 @@ function SortableItem({
             </div>
           </div>
 
-          <div>
-            <h3 className="text-xl font-bold tracking-tight text-[#17211f] line-clamp-2 group-hover:text-[#00A19B] transition-colors">
+          <div className="min-w-0">
+            <h3 className="text-lg font-bold tracking-tight text-[#17211f] truncate group-hover:text-[#00A19B] transition-colors">
               {entity.entity_name}
             </h3>
+            <p
+              className={`text-xs truncate mt-0.5 ${
+                highlightNext ? "font-semibold text-[#00A19B]" : "text-[#17211f]/55"
+              }`}
+            >
+              {subtitle || "Calendar sync ready"}
+            </p>
           </div>
 
-          <div className="flex items-center justify-between pt-1 border-t border-[#17211f]/5 mt-1">
-            <span className="text-[11px] font-semibold text-[#17211f]/50 group-hover:text-[#00A19B] transition-colors flex items-center gap-1">
+          <div className="flex items-center justify-between pt-2 border-t border-[#17211f]/5">
+            <span className="text-xs font-semibold text-[#00A19B] flex items-center gap-1">
               <span>View schedule</span>
               <svg
                 className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1"
@@ -256,6 +293,7 @@ export default function SportsPage() {
   const [selectedMatches, setSelectedMatches] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{ success?: string; error?: string } | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [upcomingSportsEvents, setUpcomingSportsEvents] = useState<UpcomingSportsEvent[]>([]);
 
   // In-memory + sessionStorage cache for instant match schedule display
   const scheduleCacheRef = useRef<Record<string, ScheduleItem[]>>({});
@@ -454,6 +492,99 @@ export default function SportsPage() {
     };
   }, [selectedEntity]);
 
+  useEffect(() => {
+    if (!user) return;
+    let isMounted = true;
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate()
+    ).padStart(2, "0")}`;
+
+    async function loadUpcomingSportsEvents() {
+      const { data, error } = await supabase
+        .from("events")
+        .select("event_id,event_name,event_date,event_time,additional_info")
+        .eq("user_id", user?.id)
+        .gte("event_date", todayIso)
+        .order("event_date", { ascending: true })
+        .order("event_time", { ascending: true });
+
+      if (!isMounted || error || !data) return;
+
+      const mapped: UpcomingSportsEvent[] = [];
+      for (const row of data) {
+        const info = row.additional_info || "";
+        const detected = detectSportsEvent({
+          title: row.event_name,
+          additionalInformation: info,
+        });
+        if (!detected.isSports) continue;
+        mapped.push({
+          id: String(row.event_id),
+          title: row.event_name,
+          date: row.event_date,
+          time: row.event_time ? String(row.event_time).slice(0, 5) : "",
+          notes: stripEventMetadataTags(info),
+          sport: detected.sport,
+        });
+      }
+      setUpcomingSportsEvents(mapped);
+    }
+
+    void loadUpcomingSportsEvents();
+    return () => {
+      isMounted = false;
+    };
+  }, [user]);
+
+  const filterCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: entities.length };
+    for (const s of SPORTS_FILTERS) {
+      if (s === "all") continue;
+      counts[s] = entities.filter((e) => e.sport?.toLowerCase() === s).length;
+    }
+    return counts;
+  }, [entities]);
+
+  const nextUpEvents = upcomingSportsEvents.slice(0, 3);
+
+  const currentMonthLabel = useMemo(
+    () => new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" }),
+    []
+  );
+
+  function getEntityCalendarHint(entity: FavoriteEntity): { text: string; isHighlight: boolean } {
+    const nameLower = entity.entity_name.toLowerCase();
+    const keywords = nameLower.split(/\s+/).filter((w) => w.length >= 3);
+    const matching = upcomingSportsEvents.filter((ev) => {
+      if (ev.sport.toLowerCase() !== entity.sport.toLowerCase()) return false;
+      const haystack = `${ev.title} ${ev.notes}`.toLowerCase();
+      return haystack.includes(nameLower) || keywords.some((kw) => haystack.includes(kw));
+    });
+
+    if (matching.length > 0) {
+      const first = matching[0];
+      const { label, isToday: isEvtToday } = formatNextUpDateLabel(first.date, first.time);
+      return {
+        text: matching.length > 1 ? `Next: ${label} · ${matching.length} synced` : `Next: ${label}`,
+        isHighlight: isEvtToday,
+      };
+    }
+
+    switch (entity.sport.toLowerCase()) {
+      case "football":
+        return { text: "League & fixture tracker", isHighlight: false };
+      case "cricket":
+        return { text: "Tournament & match tracker", isHighlight: false };
+      case "f1":
+        return { text: "Race & qualifying schedule", isHighlight: false };
+      case "kabaddi":
+        return { text: "Pro Kabaddi fixture tracker", isHighlight: false };
+      default:
+        return { text: "Calendar sync ready", isHighlight: false };
+    }
+  }
+
   const filteredEntities = entities.filter((entity) => {
     const matchesFilter = filter === "all" || entity.sport?.toLowerCase() === filter;
     const matchesSearch = (entity.entity_name || "").toLowerCase().includes(searchQuery.toLowerCase());
@@ -646,28 +777,78 @@ export default function SportsPage() {
       <AppSidebar />
       <div className="flex-1 min-w-0">
       {/* Header */}
-      <header className="sticky top-14 xl:top-0 z-10 flex items-center justify-between bg-[#E4DDD3]/80 px-6 py-4 backdrop-blur-md border-b border-[#17211f]/5">
-        <div className="flex items-center gap-4">
-          <h1 className="text-2xl font-bold tracking-tight">Favorite Teams</h1>
-        </div>
-      </header>
+      <div className="mx-auto w-full max-w-[1600px] px-6 pt-8 pb-5 border-b border-[#17211f]/10">
+        <h1 className="text-3xl font-bold tracking-tight text-[#17211f]">Favorite Teams</h1>
+        <p className="mt-1 text-sm font-medium text-[#17211f]/60">
+          {entities.length} followed {entities.length === 1 ? "team & league" : "teams & leagues"} · Synced with {currentMonthLabel} calendar
+        </p>
+      </div>
 
-      <div className="mx-auto w-full max-w-[1600px] px-6 py-8">
-        {/* Search and Filters */}
-        <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="mx-auto w-full max-w-[1600px] px-6 py-6">
+        {/* Next Up on Your Calendar */}
+        {nextUpEvents.length > 0 && (
+          <section className="mb-7">
+            <div className="mb-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#00A19B]">
+                Next Up on Your Calendar
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {nextUpEvents.map((ev, idx) => {
+                const { label, isToday: isEvtToday } = formatNextUpDateLabel(ev.date, ev.time);
+                const meta = getSportMeta(ev.sport);
+                const isFeatured = idx === 0 || isEvtToday;
+                return (
+                  <div
+                    key={ev.id}
+                    className={`rounded-2xl border p-4 transition-all ${
+                      isFeatured
+                        ? "border-[#00A19B]/45 bg-[#00A19B]/10 shadow-sm"
+                        : "border-white/80 bg-white/75 backdrop-blur-md shadow-[0_4px_16px_-4px_rgba(23,33,31,0.06)]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={`text-xs font-bold ${
+                          isFeatured ? "text-[#00A19B]" : "text-[#17211f]/55"
+                        }`}
+                      >
+                        {label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border capitalize shrink-0 ${meta.badgeClass}`}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+                    <h3 className="mt-1.5 text-base font-bold text-[#17211f] truncate">
+                      {ev.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#17211f]/60 truncate">
+                      {ev.notes || "Synced to calendar"}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Filters and Search */}
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           {/* Filters */}
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2">
             {SPORTS_FILTERS.map((s) => (
               <button
                 key={s}
                 onClick={() => setFilter(s)}
-                className={`rounded-full px-5 py-2 text-sm font-semibold capitalize transition-all duration-300 ${
+                className={`rounded-full px-4 py-2 text-sm font-semibold capitalize transition-all duration-200 cursor-pointer ${
                   filter === s
                     ? "bg-[#00A19B] text-white shadow-md shadow-[#00A19B]/30"
-                    : "bg-white/60 text-[#17211f]/70 hover:bg-white hover:text-[#17211f] shadow-sm"
+                    : "bg-white/60 text-[#17211f]/70 hover:bg-white hover:text-[#17211f] shadow-sm border border-[#17211f]/10"
                 }`}
               >
-                {s}
+                {s === "f1" ? "F1" : s} ({filterCounts[s] ?? 0})
               </button>
             ))}
           </div>
@@ -684,7 +865,7 @@ export default function SportsPage() {
               placeholder="Search teams..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-full border-none bg-white/60 py-2.5 pl-10 pr-4 text-sm font-medium text-[#17211f] shadow-sm backdrop-blur-sm transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A19B]/50 placeholder:text-[#17211f]/40"
+              className="w-full rounded-full border border-[#17211f]/10 bg-white/60 py-2.5 pl-10 pr-4 text-sm font-medium text-[#17211f] shadow-sm backdrop-blur-sm transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A19B]/50 placeholder:text-[#17211f]/40"
             />
           </div>
         </div>
@@ -732,16 +913,21 @@ export default function SportsPage() {
             <div className={`flex-1 transition-[max-width,width] duration-500 ${selectedEntity ? 'w-full lg:max-w-[55%]' : 'w-full'}`}>
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                 <SortableContext items={filteredEntities.map((e) => e.id)} strategy={rectSortingStrategy}>
-                  <div className={`grid grid-cols-1 gap-6 ${selectedEntity ? 'sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>
-                    {filteredEntities.map((entity, index) => (
-                      <SortableItem 
-                        key={entity.id} 
-                        index={index}
-                        entity={entity} 
-                        isSelected={selectedEntity?.id === entity.id}
-                        onClick={() => handleSelectEntity(entity)} 
-                      />
-                    ))}
+                  <div className={`grid grid-cols-1 gap-5 ${selectedEntity ? 'sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>
+                    {filteredEntities.map((entity, index) => {
+                      const hint = getEntityCalendarHint(entity);
+                      return (
+                        <SortableItem
+                          key={entity.id}
+                          index={index}
+                          entity={entity}
+                          subtitle={hint.text}
+                          highlightNext={hint.isHighlight}
+                          isSelected={selectedEntity?.id === entity.id}
+                          onClick={() => handleSelectEntity(entity)}
+                        />
+                      );
+                    })}
                   </div>
                 </SortableContext>
               </DndContext>
