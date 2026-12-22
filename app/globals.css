@@ -648,3 +648,11 @@ dialog.vault-lightbox::backdrop {
   overscroll-behavior: contain;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+

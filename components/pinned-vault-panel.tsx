@@ -307,18 +307,18 @@ export function PinnedVaultPanel() {
         </div>
 
         {hasHydrated && pinnedItems.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 max-h-[84px] overflow-y-auto custom-scrollbar pr-0.5">
+          <div className="flex flex-col gap-1.5 max-h-[140px] overflow-y-auto custom-scrollbar pr-0.5">
             {pinnedItems.map((item) => (
               <div
                 key={item.id}
-                className="group inline-flex items-center rounded-xl border border-[#17211f]/12 bg-white/75 hover:border-[#00A19B]/50 hover:bg-white shadow-2xs transition-all overflow-hidden max-w-full"
+                className="group flex w-full items-center justify-between rounded-xl border border-[#17211f]/12 bg-white/75 hover:border-[#00A19B]/50 hover:bg-white shadow-2xs transition-all overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() =>
                     setViewerTarget({ id: item.id, title: item.title })
                   }
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#17211f] hover:text-[#00A19B] transition-colors cursor-pointer min-w-0"
+                  className="flex flex-1 items-center gap-2 px-2.5 py-1.5 text-xs font-bold text-[#17211f] hover:text-[#00A19B] transition-colors cursor-pointer min-w-0 text-left"
                   title={`Open "${item.title}"`}
                 >
                   {item.requires_item_password ? (
@@ -346,7 +346,7 @@ export function PinnedVaultPanel() {
                       <path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5z" />
                     </svg>
                   )}
-                  <span className="truncate max-w-[165px]">{item.title}</span>
+                  <span className="truncate">{item.title}</span>
                 </button>
                 <button
                   type="button"
