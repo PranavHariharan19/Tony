@@ -531,7 +531,6 @@ export default function Home() {
   const [previewLinkedVaultRef, setPreviewLinkedVaultRef] = useState<LinkedVaultItemRef | null>(null);
   const [timelineTargetEvent, setTimelineTargetEvent] = useState<CalendarEvent | null>(null);
   const [isUploadScheduleOpen, setIsUploadScheduleOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const findPinnedMatchForEvent = (event: CalendarEvent) => {
     const sportsInfo = detectSportsEvent(event);
@@ -2020,7 +2019,6 @@ export default function Home() {
     setFormMode(null);
     setIsDetailOpen(false);
     setIsRoutineOpen(false);
-    setIsSettingsOpen(false);
     setIsChatOpen(true);
 
     if (action === "summarize") {
@@ -2075,7 +2073,6 @@ export default function Home() {
             setFormMode(null);
             setIsDetailOpen(false);
             setIsRoutineOpen(false);
-            setIsSettingsOpen(false);
             setIsChatOpen(true);
           }
         }}
@@ -2134,7 +2131,6 @@ export default function Home() {
               setIsChatOpen(false);
               setIsDetailOpen(false);
               setFormMode(null);
-              setIsSettingsOpen(false);
               setSearchQuery("");
             }}
             className="flex items-center gap-2.5 shrink-0 cursor-pointer"
@@ -2157,7 +2153,6 @@ export default function Home() {
                 setIsChatOpen(false);
                 setIsDetailOpen(false);
                 setFormMode(null);
-                setIsSettingsOpen(false);
               }}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 !isRoutineOpen && !isUploadScheduleOpen
@@ -2178,7 +2173,6 @@ export default function Home() {
                   setFormMode(null);
                   setIsDetailOpen(false);
                   setIsChatOpen(false);
-                  setIsSettingsOpen(false);
                   setIsRoutineOpen(true);
                 } else {
                   setIsRoutineOpen(false);
@@ -2203,7 +2197,6 @@ export default function Home() {
                 setIsDetailOpen(false);
                 setIsRoutineOpen(false);
                 setIsChatOpen(false);
-                setIsSettingsOpen(false);
                 setIsUploadScheduleOpen(true);
               }}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
@@ -2243,63 +2236,7 @@ export default function Home() {
           </nav>
 
           {/* Right Utility Controls */}
-          <div className="relative flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen((prev) => !prev)}
-              aria-expanded={isSettingsOpen}
-              aria-label="Settings"
-              title="Settings & Search"
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                isSettingsOpen
-                  ? "border-[#00A19B]/40 bg-[#00A19B]/15 text-[#00A19B]"
-                  : "border-[#17211f]/14 bg-white/50 text-[#17211f]/75 hover:bg-white/80 hover:text-[#00A19B]"
-              }`}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z"/>
-              </svg>
-            </button>
-
-            {isSettingsOpen && (
-              <div className="absolute right-0 top-full mt-2 z-50 w-72 rounded-2xl border border-[#17211f]/12 bg-[#f7f2ea] p-4 shadow-xl space-y-3 animate-rise">
-                <div className="flex items-center justify-between border-b border-[#17211f]/10 pb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#00A19B]">
-                    Settings &amp; Search
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsSettingsOpen(false)}
-                    className="text-xs font-bold text-[#17211f]/55 hover:text-[#17211f] cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#17211f]/70 mb-1">
-                    Search Events
-                  </label>
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Find event by name or notes..."
-                    className="w-full rounded-xl border border-[#17211f]/15 bg-white/70 px-3 py-2 text-sm text-[#17211f] focus:border-[#00A19B] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div className="rounded-xl border border-[#17211f]/10 bg-white/50 px-3 py-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#17211f]/50">
-                    Signed in as
-                  </p>
-                  <p className="text-xs font-semibold text-[#17211f] truncate mt-0.5">
-                    {user?.email || "Account"}
-                  </p>
-                </div>
-              </div>
-            )}
-
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => signOut()}
@@ -2317,24 +2254,22 @@ export default function Home() {
 
       {/* Main Content Area */}
       <div className="relative z-10 mx-auto flex w-full max-w-[1680px] flex-1 flex-col xl:flex-row gap-4 p-4 sm:p-5 items-stretch">
-        {/* Expanded 7-Column Calendar Card */}
-        <section className="calendar-shell animate-rise flex-1 min-w-0 flex flex-col">
-          <div className="flex flex-col gap-3 p-5 pb-4">
-            {/* Row 1: Month/Year + Today */}
-            <div className="relative flex flex-wrap items-center gap-2">
+        <section className="calendar-shell animate-rise w-full xl:flex-1 xl:min-w-[600px]">
+          <div className="flex flex-col gap-4 border-b border-[#17211f]/10 p-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="relative flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setActiveMonth(new Date(activeMonth.getFullYear(), activeMonth.getMonth() - 1, 1))}
-                className="p-1.5 hover:bg-[#17211f]/5 rounded-full transition-colors text-[#17211f]/60 hover:text-[#17211f] cursor-pointer"
+                className="p-1.5 hover:bg-[#17211f]/5 rounded-full transition-colors text-[#17211f]/60 hover:text-[#17211f]"
                 aria-label="Previous month"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16"><path fillRule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16"><path fillRule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/></svg>
               </button>
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="text-3xl font-semibold hover:text-[#00A19B] transition-colors cursor-pointer"
+                  className="text-3xl font-semibold hover:text-[#00A19B] transition-colors"
                   onClick={() => {
                     setIsMonthSelectorOpen(!isMonthSelectorOpen);
                     setIsYearSelectorOpen(false);
@@ -2344,7 +2279,7 @@ export default function Home() {
                 </button>
                 <button
                   type="button"
-                  className="text-3xl font-semibold hover:text-[#00A19B] transition-colors cursor-pointer"
+                  className="text-3xl font-semibold hover:text-[#00A19B] transition-colors"
                   onClick={() => {
                     setIsYearSelectorOpen(!isYearSelectorOpen);
                     setIsMonthSelectorOpen(false);
@@ -2357,23 +2292,10 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setActiveMonth(new Date(activeMonth.getFullYear(), activeMonth.getMonth() + 1, 1))}
-                className="p-1.5 hover:bg-[#17211f]/5 rounded-full transition-colors text-[#17211f]/60 hover:text-[#17211f] cursor-pointer"
+                className="p-1.5 hover:bg-[#17211f]/5 rounded-full transition-colors text-[#17211f]/60 hover:text-[#17211f]"
                 aria-label="Next month"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16"><path fillRule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/></svg>
-              </button>
-
-              <button
-                className="ml-1 rounded-full border border-[#00A19B]/40 bg-[#00A19B] px-4 py-1.5 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(0,161,155,0.28)] transition hover:-translate-y-0.5 cursor-pointer"
-                type="button"
-                onClick={() => {
-                  setActiveMonth(new Date(today.getFullYear(), today.getMonth(), 1));
-                  selectDate(today);
-                  setIsMonthSelectorOpen(false);
-                  setIsYearSelectorOpen(false);
-                }}
-              >
-                Today
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16"><path fillRule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/></svg>
               </button>
 
               {isMonthSelectorOpen && (
@@ -2382,13 +2304,15 @@ export default function Home() {
                     <button
                       key={month}
                       type="button"
-                      className={`rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer ${
+                      className={`rounded-lg py-2 text-sm font-medium transition-colors ${
                         index === activeMonth.getMonth()
                           ? "bg-[#00A19B] text-white"
                           : "hover:bg-[#00A19B]/10"
                       }`}
                       onClick={() => {
-                        setActiveMonth(new Date(activeMonth.getFullYear(), index, 1));
+                        setActiveMonth(
+                          new Date(activeMonth.getFullYear(), index, 1),
+                        );
                         setIsMonthSelectorOpen(false);
                       }}
                     >
@@ -2399,7 +2323,7 @@ export default function Home() {
               )}
 
               {isYearSelectorOpen && (
-                <div className="absolute left-16 top-full mt-2 z-50 grid w-[300px] max-h-64 overflow-y-auto custom-scrollbar grid-cols-3 gap-2 rounded-2xl bg-[#f7f2ea] p-3 shadow-xl border border-[#17211f]/10 animate-rise">
+                <div className="absolute left-16 top-full mt-2 z-50 grid w-[300px] max-h-64 overflow-y-auto grid-cols-3 gap-2 rounded-2xl bg-[#f7f2ea] p-3 shadow-xl border border-[#17211f]/10 animate-rise">
                   {Array.from(
                     { length: 21 },
                     (_, i) => today.getFullYear() - 10 + i,
@@ -2407,13 +2331,15 @@ export default function Home() {
                     <button
                       key={year}
                       type="button"
-                      className={`rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer ${
+                      className={`rounded-lg py-2 text-sm font-medium transition-colors ${
                         year === activeMonth.getFullYear()
                           ? "bg-[#00A19B] text-white"
                           : "hover:bg-[#00A19B]/10"
                       }`}
                       onClick={() => {
-                        setActiveMonth(new Date(year, activeMonth.getMonth(), 1));
+                        setActiveMonth(
+                          new Date(year, activeMonth.getMonth(), 1),
+                        );
                         setIsYearSelectorOpen(false);
                       }}
                     >
@@ -2424,65 +2350,40 @@ export default function Home() {
               )}
             </div>
 
-            {/* Row 2: Filter Pills + Add Event */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveFilterTab(null)}
-                className={`rounded-full border border-transparent px-4 py-1.5 text-sm font-semibold transition-all hover:-translate-y-0.5 cursor-pointer ${
-                  activeFilterTab === null
-                    ? "border-[#00A19B]/40 bg-[#00A19B] text-white shadow-[0_12px_28px_rgba(0,161,155,0.28)]"
-                    : "bg-[#00A19B]/10 text-[#00A19B] hover:bg-[#00A19B]/20"
-                }`}
-              >
-                All
-              </button>
+            <div className="flex flex-1 flex-wrap items-center justify-center gap-2 px-4">
+              {(['quiz', 'assignment', 'sports', 'other'] as FilterTab[]).map(tab => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveFilterTab(activeFilterTab === tab ? null : tab)}
+                  className={`rounded-full border border-transparent px-4 py-2 text-sm font-semibold capitalize transition-all hover:-translate-y-0.5 ${
+                    activeFilterTab === tab 
+                      ? 'border-[#00A19B]/40 bg-[#00A19B] text-white shadow-[0_12px_28px_rgba(0,161,155,0.28)]' 
+                      : 'bg-[#00A19B]/10 text-[#00A19B] hover:bg-[#00A19B]/20'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
 
-              {(
-                [
-                  { id: "quiz" as const, label: "Quiz" },
-                  { id: "assignment" as const, label: "Assignment" },
-                  { id: "sports" as const, label: "Sports" },
-                  { id: "other" as const, label: "Other" },
-                ]
-              ).map((tab) => {
-                const isActive = activeFilterTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveFilterTab(isActive ? null : tab.id)}
-                    className={`rounded-full border border-transparent px-4 py-1.5 text-sm font-semibold transition-all hover:-translate-y-0.5 cursor-pointer ${
-                      isActive
-                        ? "border-[#00A19B]/40 bg-[#00A19B] text-white shadow-[0_12px_28px_rgba(0,161,155,0.28)]"
-                        : "bg-[#00A19B]/10 text-[#00A19B] hover:bg-[#00A19B]/20"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-
+            <div className="flex items-center gap-2">
               <button
+                className="rounded-full border border-[#00A19B]/40 bg-[#00A19B] px-4 py-2 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(0,161,155,0.28)] transition hover:-translate-y-0.5"
                 type="button"
                 onClick={() => {
-                  setFormValues(createEmptyForm(displayDate(dateKey(selectedDate))));
-                  setIsDetailOpen(false);
-                  setIsRoutineOpen(false);
-                  setIsChatOpen(false);
-                  setIsSettingsOpen(false);
-                  setFormMode("add");
+                  setActiveMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+                  selectDate(today);
+                  setIsMonthSelectorOpen(false);
+                  setIsYearSelectorOpen(false);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#00A19B]/40 bg-[#00A19B] px-4 py-1.5 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(0,161,155,0.28)] transition hover:-translate-y-0.5 cursor-pointer"
               >
-                <span aria-hidden="true">+</span>
-                <span>Add Event</span>
+                Today
               </button>
             </div>
           </div>
 
-          {/* Weekday Labels */}
-          <div className="grid grid-cols-7 border-y border-[#17211f]/10 bg-[#f7f2ea]/60">
+          <div className="grid grid-cols-7 border-b border-[#17211f]/10 bg-[#f7f2ea]/60">
             {weekdayLabels.map((day) => (
               <div
                 className="px-2 py-3 text-center text-xs font-bold uppercase text-[#17211f]/55"
@@ -2493,8 +2394,7 @@ export default function Home() {
             ))}
           </div>
 
-          {/* 7-Column Month Grid */}
-          <div className="grid grid-cols-7 flex-1">
+          <div className="grid grid-cols-7">
             {monthDays.map((item) => {
               if (item.type === "blank") {
                 return <div className="calendar-cell empty" key={item.id} />;
@@ -2531,10 +2431,9 @@ export default function Home() {
                       setIsDetailOpen(false);
                       setIsRoutineOpen(false);
                       setIsChatOpen(false);
-                      setIsSettingsOpen(false);
                       setFormMode("add");
                     }}
-                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-150 absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#00A19B] text-white hover:bg-[#008984] hover:scale-110 shadow-md cursor-pointer z-10"
+                    className="opacity-0 group-hover:opacity-100 transition-all duration-150 absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#00A19B] text-white hover:bg-[#008984] hover:scale-110 shadow-md cursor-pointer z-10"
                     title={`Add event on ${displayDate(key)}`}
                     aria-label={`Add event on ${displayDate(key)}`}
                   >
@@ -2543,7 +2442,6 @@ export default function Home() {
                     </svg>
                   </button>
                   <span className="day-number">{item.date.getDate()}</span>
-
                   {events.length > 0 && (
                     <div className="event-chips" aria-label="Events">
                       {events.slice(0, 5).map((event) => {
@@ -2613,11 +2511,6 @@ export default function Home() {
                           </div>
                         );
                       })}
-                      {events.length > 5 && (
-                        <span className="text-[10px] font-bold text-[#17211f]/60 px-1">
-                          +{events.length - 5} more
-                        </span>
-                      )}
                     </div>
                   )}
                   {isToday && <span className="today-marker">Today</span>}
