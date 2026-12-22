@@ -30,6 +30,7 @@ import {
   toggleVaultItemPin,
 } from "../actions";
 import { SortableVaultCard, VaultCardContent } from "@/components/vault-sortable-card";
+import { AppSidebar } from "@/components/app-sidebar";
 import { usePinnedVaultItems } from "@/lib/pinned-vault-store";
 import {
   VaultCategory,
@@ -193,6 +194,7 @@ export default function VaultDashboard() {
   const [isRestoring, setIsRestoring] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pinned" | "locked" | "open">("all");
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
 
   const vaultSensors = useSensors(
@@ -214,8 +216,31 @@ export default function VaultDashboard() {
 
   const ENCRYPTION_KEY = process.env.NEXT_PUBLIC_ITEM_ENCRYPTION_KEY || "fallback_item_key";
 
-  const filteredItems = items.filter(item => item.title.toLowerCase().includes(searchQuery.toLowerCase()));
-  const dragEnabled = !isBackupMode && searchQuery.trim().length === 0;
+  const lockedCount = items.filter((item) => item.requires_item_password).length;
+  const openCount = items.length - lockedCount;
+  const pinnedCount = items.filter((item) => pinnedIdSet.has(item.id)).length;
+
+  const searchFilteredItems = items.filter((item) =>
+    item.title.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const filteredItems = searchFilteredItems.filter((item) => {
+    if (statusFilter === "pinned") return pinnedIdSet.has(item.id);
+    if (statusFilter === "locked") return item.requires_item_password;
+    if (statusFilter === "open") return !item.requires_item_password;
+    return true;
+  });
+
+  const showPinnedSection = statusFilter === "all" && filteredItems.some((i) => pinnedIdSet.has(i.id));
+  const pinnedSectionItems = showPinnedSection
+    ? filteredItems.filter((i) => pinnedIdSet.has(i.id))
+    : [];
+  const mainGridItems = showPinnedSection
+    ? filteredItems.filter((i) => !pinnedIdSet.has(i.id))
+    : filteredItems;
+
+  const dragEnabled =
+    !isBackupMode && searchQuery.trim().length === 0 && statusFilter === "all";
   const activeDragItem = activeDragId ? items.find((i) => i.id === activeDragId) ?? null : null;
 
   const handledOpenParamRef = useRef(false);
@@ -871,59 +896,122 @@ export default function VaultDashboard() {
     Boolean(editItem && editItem.category === "timeline" && editItem.timelineEntries.length > 0);
 
   return (
-    <div className="min-h-screen bg-[#E4DDD3] p-4 sm:p-8">
-      <header className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center mb-10 max-w-6xl mx-auto">
-        <h1 className="text-3xl font-bold text-[#17211F]">Vault Dashboard</h1>
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-          {items.length > 0 && (
-            <>
-              <button
-                onClick={() => {
-                  setIsBackupMode(!isBackupMode);
-                  setSelectedItems(new Set());
-                }}
-                className={`px-6 py-2 rounded-full font-bold transition shadow-[0_8px_20px_rgba(0,161,155,0.28)] ${isBackupMode ? 'bg-red-500 text-white shadow-[0_8px_20px_rgba(239,68,68,0.28)]' : 'bg-[#00A19B] text-white'}`}
-              >
-                {isBackupMode ? 'Cancel Backup' : 'Backup'}
-              </button>
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="bg-[#00A19B] text-white px-6 py-2 rounded-full font-bold shadow-[0_8px_20px_rgba(0,161,155,0.28)] hover:-translate-y-0.5 transition"
-              >
-                Create Locker
-              </button>
-            </>
+    <div className="min-h-screen flex flex-col xl:flex-row bg-[#E4DDD3]">
+      <AppSidebar />
+      <div className="flex-1 min-w-0 p-4 sm:p-8">
+      <header className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center pb-5 mb-6 border-b border-[#17211F]/10 max-w-6xl mx-auto">
+        <div>
+          <h1 className="text-3xl font-bold text-[#17211F]">Vault Dashboard</h1>
+          {!loading && (
+            <p className="text-sm font-medium text-[#17211F]/60 mt-1">
+              {items.length} {items.length === 1 ? "locker" : "lockers"} · {lockedCount} locked · {pinnedCount} pinned to Calendar
+            </p>
           )}
-          <label className={`cursor-pointer px-6 py-2 rounded-full font-bold shadow-[0_8px_20px_rgba(0,161,155,0.28)] hover:-translate-y-0.5 transition flex items-center justify-center ${isRestoring ? 'bg-[#00A19B]/50 text-white pointer-events-none' : 'bg-[#00A19B] text-white'}`}>
-            {isRestoring ? 'Restoring...' : 'Restore'}
-            <input 
-              type="file" 
-              accept=".txt" 
-              multiple 
-              className="hidden" 
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsBackupMode(!isBackupMode);
+                setSelectedItems(new Set());
+              }}
+              className={`px-5 py-2 rounded-full text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+                isBackupMode
+                  ? "bg-red-500 text-white shadow-[0_8px_20px_rgba(239,68,68,0.28)]"
+                  : "bg-white/70 border border-[#17211F]/10 text-[#17211F] hover:bg-white hover:border-[#00A19B]/40 shadow-sm"
+              }`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z" />
+                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z" />
+              </svg>
+              <span>{isBackupMode ? "Cancel Backup" : "Backup"}</span>
+            </button>
+          )}
+          <label className={`cursor-pointer px-5 py-2 rounded-full text-sm font-bold transition inline-flex items-center gap-2 shadow-sm ${isRestoring ? "bg-[#00A19B]/50 text-white pointer-events-none" : "bg-white/70 border border-[#17211F]/10 text-[#17211F] hover:bg-white hover:border-[#00A19B]/40"}`}>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+              <path fillRule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2z" />
+              <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466" />
+            </svg>
+            <span>{isRestoring ? "Restoring..." : "Restore"}</span>
+            <input
+              type="file"
+              accept=".txt"
+              multiple
+              className="hidden"
               onChange={handleRestore}
               disabled={isRestoring}
             />
           </label>
-          <Link href="/calendar" prefetch={true} className="text-[#17211F]/60 font-bold hover:text-[#00A19B] transition active:scale-95 inline-block">
-            Exit Vault
-          </Link>
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="bg-[#00A19B] text-white px-5 py-2 rounded-full text-sm font-bold shadow-[0_8px_20px_rgba(0,161,155,0.28)] hover:-translate-y-0.5 transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span aria-hidden="true">+</span>
+              <span>Create Locker</span>
+            </button>
+          )}
         </div>
       </header>
 
       {items.length > 0 && (
-        <div className="max-w-6xl mx-auto mb-8">
-          <div className="relative max-w-md">
+        <div className="max-w-6xl mx-auto mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="relative w-full lg:max-w-sm">
             <input
               type="text"
               placeholder="Search lockers by title..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/70 backdrop-blur-md border border-[#17211F]/10 rounded-full px-5 py-3 pl-12 text-sm font-bold text-[#17211F] placeholder:text-[#17211F]/40 focus:outline-none focus:ring-2 focus:ring-[#00A19B]/50 shadow-sm transition"
+              className="w-full bg-white/70 backdrop-blur-md border border-[#17211F]/10 rounded-full px-5 py-2.5 pl-11 text-sm font-bold text-[#17211F] placeholder:text-[#17211F]/40 focus:outline-none focus:ring-2 focus:ring-[#00A19B]/50 shadow-sm transition"
             />
-            <svg className="absolute left-4 top-1/2 -translate-y-1/2 text-[#17211F]/40" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-              <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+            <svg className="absolute left-4 top-1/2 -translate-y-1/2 text-[#17211F]/40" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z" />
             </svg>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all" as const, label: `All (${items.length})` },
+                { id: "pinned" as const, label: `Pinned (${pinnedCount})` },
+                { id: "locked" as const, label: `Locked (${lockedCount})` },
+                { id: "open" as const, label: `Open (${openCount})` },
+              ]
+            ).map((tab) => {
+              const active = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition-all cursor-pointer ${
+                    active
+                      ? "bg-[#00A19B] text-white shadow-[0_8px_20px_rgba(0,161,155,0.28)]"
+                      : "bg-white/60 border border-[#17211F]/10 text-[#17211F]/70 hover:bg-white hover:text-[#17211F]"
+                  }`}
+                >
+                  {tab.id === "pinned" && (
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354" />
+                    </svg>
+                  )}
+                  {tab.id === "locked" && (
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+                    </svg>
+                  )}
+                  {tab.id === "open" && (
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M11 1a2 2 0 0 0-2 2v4a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5V3a3 3 0 0 1 6 0v4a.5.5 0 0 1-1 0V3a2 2 0 0 0-2-2z" />
+                    </svg>
+                  )}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -948,17 +1036,17 @@ export default function VaultDashboard() {
           <>
             {isBackupMode && filteredItems.length > 0 && (
               <div className="flex items-center gap-3 mb-6 bg-white/70 backdrop-blur-md border border-[#17211F]/10 p-4 rounded-xl w-fit shadow-sm">
-                <input 
-                  type="checkbox" 
+                <input
+                  type="checkbox"
                   checked={selectedItems.size === filteredItems.length && filteredItems.length > 0}
                   onChange={(e) => {
                     if (e.target.checked) {
                       const newSet = new Set(selectedItems);
-                      filteredItems.forEach(i => newSet.add(i.id));
+                      filteredItems.forEach((i) => newSet.add(i.id));
                       setSelectedItems(newSet);
                     } else {
                       const newSet = new Set(selectedItems);
-                      filteredItems.forEach(i => newSet.delete(i.id));
+                      filteredItems.forEach((i) => newSet.delete(i.id));
                       setSelectedItems(newSet);
                     }
                   }}
@@ -969,87 +1057,157 @@ export default function VaultDashboard() {
             )}
             {filteredItems.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-[#17211F]/60 font-medium">
-                No lockers found matching &quot;{searchQuery}&quot;
+                {searchQuery.trim()
+                  ? `No lockers found matching "${searchQuery}"`
+                  : `No ${statusFilter} lockers found.`}
               </div>
             ) : (
-              <DndContext
-                sensors={vaultSensors}
-                collisionDetection={closestCenter}
-                autoScroll={{
-                  enabled: true,
-                  threshold: { x: 0.1, y: 0.2 },
-                  acceleration: 18,
-                  interval: 5,
-                  layoutShiftCompensation: true,
-                }}
-                onDragStart={(event: DragStartEvent) => {
-                  setActiveDragId(String(event.active.id));
-                }}
-                onDragCancel={() => {
-                  setActiveDragId(null);
-                }}
-                onDragEnd={handleCardDragEnd}
-              >
-                <SortableContext
-                  items={filteredItems.map((i) => i.id)}
-                  strategy={rectSortingStrategy}
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-                    {filteredItems.map((item) => (
-                      <SortableVaultCard
-                        key={item.id}
-                        id={item.id}
-                        item={item}
-                        isBackupMode={isBackupMode}
-                        isSelected={selectedItems.has(item.id)}
-                        isPinned={pinnedIdSet.has(item.id)}
-                        dragEnabled={dragEnabled}
-                        onCardClick={() => {
-                          if (isBackupMode) {
-                            const newSet = new Set(selectedItems);
-                            if (newSet.has(item.id)) newSet.delete(item.id);
-                            else newSet.add(item.id);
-                            setSelectedItems(newSet);
-                          } else {
-                            handleCardClick(item);
-                          }
-                        }}
-                        onTogglePin={() => void handleTogglePinItem(item)}
-                        onEditClick={() => {
-                          if (item.requires_item_password) {
-                            setPasswordPromptItem({ item, action: "edit" });
-                            setPromptError(null);
-                          } else {
-                            openEdit(item);
-                          }
-                        }}
-                        onDeleteClick={() => setItemToDelete(item)}
-                      />
-                    ))}
-                  </div>
-                </SortableContext>
+              <div className="space-y-8">
+                {/* Pinned to Calendar Section */}
+                {showPinnedSection && pinnedSectionItems.length > 0 && (
+                  <section>
+                    <div className="flex items-center gap-2 mb-3">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" className="text-[#00A19B]" aria-hidden="true">
+                        <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354" />
+                      </svg>
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-[#00A19B]">
+                        Pinned to Calendar
+                      </h2>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {pinnedSectionItems.map((item) => (
+                        <VaultCardContent
+                          key={item.id}
+                          item={item}
+                          isBackupMode={isBackupMode}
+                          isSelected={selectedItems.has(item.id)}
+                          isPinned={true}
+                          dragEnabled={false}
+                          onCardClick={() => {
+                            if (isBackupMode) {
+                              const newSet = new Set(selectedItems);
+                              if (newSet.has(item.id)) newSet.delete(item.id);
+                              else newSet.add(item.id);
+                              setSelectedItems(newSet);
+                            } else {
+                              handleCardClick(item);
+                            }
+                          }}
+                          onTogglePin={() => void handleTogglePinItem(item)}
+                          onEditClick={() => {
+                            if (item.requires_item_password) {
+                              setPasswordPromptItem({ item, action: "edit" });
+                              setPromptError(null);
+                            } else {
+                              openEdit(item);
+                            }
+                          }}
+                          onDeleteClick={() => setItemToDelete(item)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
 
-                <DragOverlay
-                  dropAnimation={{
-                    duration: 180,
-                    easing: "cubic-bezier(0.2, 0, 0, 1)",
-                  }}
-                >
-                  {activeDragItem ? (
-                    <VaultCardContent
-                      item={activeDragItem}
-                      isBackupMode={isBackupMode}
-                      isSelected={selectedItems.has(activeDragItem.id)}
-                      isPinned={pinnedIdSet.has(activeDragItem.id)}
-                      dragEnabled={dragEnabled}
-                      isOverlay
-                      onCardClick={() => {}}
-                      onEditClick={() => {}}
-                      onDeleteClick={() => {}}
-                    />
-                  ) : null}
-                </DragOverlay>
-              </DndContext>
+                {/* All Lockers Section */}
+                {mainGridItems.length > 0 && (
+                  <section>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-[#17211F]/60">
+                        {statusFilter === "pinned"
+                          ? "Pinned Lockers"
+                          : statusFilter === "locked"
+                          ? "Locked Lockers"
+                          : statusFilter === "open"
+                          ? "Open Lockers"
+                          : "All Lockers"}
+                      </h2>
+                      <span className="text-xs font-medium text-[#17211F]/50">
+                        {dragEnabled ? "Drag to reorder" : `${mainGridItems.length} shown`}
+                      </span>
+                    </div>
+
+                    <DndContext
+                      sensors={vaultSensors}
+                      collisionDetection={closestCenter}
+                      autoScroll={{
+                        enabled: true,
+                        threshold: { x: 0.1, y: 0.2 },
+                        acceleration: 18,
+                        interval: 5,
+                        layoutShiftCompensation: true,
+                      }}
+                      onDragStart={(event: DragStartEvent) => {
+                        setActiveDragId(String(event.active.id));
+                      }}
+                      onDragCancel={() => {
+                        setActiveDragId(null);
+                      }}
+                      onDragEnd={handleCardDragEnd}
+                    >
+                      <SortableContext
+                        items={mainGridItems.map((i) => i.id)}
+                        strategy={rectSortingStrategy}
+                      >
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                          {mainGridItems.map((item) => (
+                            <SortableVaultCard
+                              key={item.id}
+                              id={item.id}
+                              item={item}
+                              isBackupMode={isBackupMode}
+                              isSelected={selectedItems.has(item.id)}
+                              isPinned={pinnedIdSet.has(item.id)}
+                              dragEnabled={dragEnabled}
+                              onCardClick={() => {
+                                if (isBackupMode) {
+                                  const newSet = new Set(selectedItems);
+                                  if (newSet.has(item.id)) newSet.delete(item.id);
+                                  else newSet.add(item.id);
+                                  setSelectedItems(newSet);
+                                } else {
+                                  handleCardClick(item);
+                                }
+                              }}
+                              onTogglePin={() => void handleTogglePinItem(item)}
+                              onEditClick={() => {
+                                if (item.requires_item_password) {
+                                  setPasswordPromptItem({ item, action: "edit" });
+                                  setPromptError(null);
+                                } else {
+                                  openEdit(item);
+                                }
+                              }}
+                              onDeleteClick={() => setItemToDelete(item)}
+                            />
+                          ))}
+                        </div>
+                      </SortableContext>
+
+                      <DragOverlay
+                        dropAnimation={{
+                          duration: 180,
+                          easing: "cubic-bezier(0.2, 0, 0, 1)",
+                        }}
+                      >
+                        {activeDragItem ? (
+                          <VaultCardContent
+                            item={activeDragItem}
+                            isBackupMode={isBackupMode}
+                            isSelected={selectedItems.has(activeDragItem.id)}
+                            isPinned={pinnedIdSet.has(activeDragItem.id)}
+                            dragEnabled={dragEnabled}
+                            isOverlay
+                            onCardClick={() => {}}
+                            onEditClick={() => {}}
+                            onDeleteClick={() => {}}
+                          />
+                        ) : null}
+                      </DragOverlay>
+                    </DndContext>
+                  </section>
+                )}
+              </div>
             )}
           </>
         )}
@@ -2018,6 +2176,7 @@ export default function VaultDashboard() {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

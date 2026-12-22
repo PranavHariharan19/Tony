@@ -24,6 +24,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { usePinnedMatches } from "@/lib/live-score-store";
 import { buildSportsTag } from "@/lib/sports-event";
+import { AppSidebar } from "@/components/app-sidebar";
 
 type FavoriteEntity = {
   id: string;
@@ -641,20 +642,12 @@ export default function SportsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#E4DDD3] text-[#17211f]">
+    <main className="min-h-screen flex flex-col xl:flex-row bg-[#E4DDD3] text-[#17211f]">
+      <AppSidebar />
+      <div className="flex-1 min-w-0">
       {/* Header */}
-      <header className="sticky top-0 z-10 flex items-center justify-between bg-[#E4DDD3]/80 px-6 py-4 backdrop-blur-md border-b border-[#17211f]/5">
+      <header className="sticky top-14 xl:top-0 z-10 flex items-center justify-between bg-[#E4DDD3]/80 px-6 py-4 backdrop-blur-md border-b border-[#17211f]/5">
         <div className="flex items-center gap-4">
-          <Link
-            href="/calendar"
-            prefetch={true}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/50 text-[#17211f] shadow-sm transition-all hover:bg-white active:scale-95 cursor-pointer"
-            aria-label="Go back"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
-              <path fillRule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z" />
-            </svg>
-          </Link>
           <h1 className="text-2xl font-bold tracking-tight">Favorite Teams</h1>
         </div>
       </header>
@@ -969,6 +962,7 @@ export default function SportsPage() {
           )}
         </div>
       )}
+      </div>
     </main>
   );
 }

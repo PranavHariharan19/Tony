@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import CryptoJS from "crypto-js";
 import { getVaultStatus, setupVault, verifyVault } from "./actions";
 import { markVaultSessionUnlocked } from "@/lib/vault-event-link";
+import { AppSidebar } from "@/components/app-sidebar";
 
 export default function VaultPage() {
   const router = useRouter();
@@ -108,7 +109,9 @@ export default function VaultPage() {
   }
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center bg-[#E4DDD3]">
+    <div className="relative min-h-screen flex flex-col xl:flex-row bg-[#E4DDD3]">
+      <AppSidebar />
+      <div className="flex-1 flex items-center justify-center p-4">
       <div className="bg-white/70 backdrop-blur-2xl border border-[#17211F]/10 rounded-[32px] p-8 shadow-xl max-w-md w-full mx-4">
         <header className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-[#00A19B] rounded-2xl shadow-[0_12px_28px_rgba(0,161,155,0.28)] mb-6">
@@ -200,6 +203,7 @@ export default function VaultPage() {
             Return to Calendar
           </Link>
         </div>
+      </div>
       </div>
     </div>
   );
