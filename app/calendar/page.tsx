@@ -2015,57 +2015,13 @@ export default function Home() {
     setFormMode(null);
   }
 
-  const handleQuickAssistantPrompt = (action: "summarize" | "conflicts") => {
-    setFormMode(null);
-    setIsDetailOpen(false);
-    setIsRoutineOpen(false);
-    setIsChatOpen(true);
-
-    if (action === "summarize") {
-      const prompt = "Summarize today";
-      const summary =
-        todayEvents.length === 0
-          ? "Your schedule is completely clear today."
-          : `You have ${todayEvents.length} ${todayEvents.length === 1 ? "event" : "events"} today: ${todayEvents
-              .map((ev) => (ev.time ? `${ev.title} (${ev.time})` : ev.title))
-              .join(", ")}.`;
-      setChatMessages((prev) => [
-        ...prev,
-        { role: "user", text: prompt, timestamp: new Date() },
-        { role: "system", text: summary, timestamp: new Date() },
-      ]);
-      return;
-    }
-
-    const prompt = "Check conflicts";
-    const timed = todayEvents.filter((ev) => ev.time);
-    const byTime = new Map<string, CalendarEvent[]>();
-    for (const ev of timed) {
-      byTime.set(ev.time, [...(byTime.get(ev.time) ?? []), ev]);
-    }
-    const conflicts = [...byTime.entries()].filter(([, list]) => list.length > 1);
-    const reply =
-      todayEvents.length === 0
-        ? "No conflicts today — your schedule is clear."
-        : conflicts.length === 0
-        ? `No time conflicts found across your ${todayEvents.length} ${todayEvents.length === 1 ? "event" : "events"} today.`
-        : `Found ${conflicts.length} time ${conflicts.length === 1 ? "conflict" : "conflicts"} today: ${conflicts
-            .map(([time, list]) => `${time} (${list.map((e) => e.title).join(" & ")})`)
-            .join("; ")}.`;
-    setChatMessages((prev) => [
-      ...prev,
-      { role: "user", text: prompt, timestamp: new Date() },
-      { role: "system", text: reply, timestamp: new Date() },
-    ]);
-  };
-
   const ChatInputComponent = (
     <div className="flex gap-2 items-center w-full">
       <input
         ref={chatInputRef}
         type="text"
         placeholder="Message Assistant..."
-        className="flex-1 min-w-0 bg-white/50 border border-[#17211f]/10 rounded-full px-4 py-2.5 text-sm font-medium text-[#17211f] focus:outline-none focus:border-[#00A19B] focus:ring-1 focus:ring-[#00A19B] transition-all placeholder:text-[#17211f]/40"
+        className="flex-1 bg-white/50 border border-[#17211f]/10 rounded-full px-5 py-3 text-sm font-medium text-[#17211f] focus:outline-none focus:border-[#00A19B] focus:ring-1 focus:ring-[#00A19B] transition-all placeholder:text-[#17211f]/40"
         value={chatInputText}
         onChange={(e) => setChatInputText(e.target.value)}
         onFocus={() => {
@@ -2088,15 +2044,14 @@ export default function Home() {
       <button
         type="button"
         onClick={toggleListen}
-        className={`flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full shadow-sm transition-all cursor-pointer ${
+        className={`flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full shadow-sm transition-all cursor-pointer ${
           isListening 
             ? "bg-[#00A19B] text-white animate-pulse shadow-[0_0_20px_rgba(0,161,155,0.6)]" 
             : "bg-[#f7f2ea] border border-[#17211f]/10 text-[#00A19B] hover:bg-[#00A19B]/10 hover:border-[#00A19B]/30"
         }`}
         aria-label="Voice Command"
-        title="Voice Command"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
           <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/>
           <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5"/>
         </svg>
@@ -2253,7 +2208,7 @@ export default function Home() {
       </header>
 
       {/* Main Content Area */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1680px] flex-1 flex-col xl:flex-row gap-4 p-4 sm:p-5 items-stretch">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1600px] flex-1 flex-wrap xl:flex-nowrap gap-5 px-5 py-6 sm:px-8 lg:px-10">
         <section className="calendar-shell animate-rise w-full xl:flex-1 xl:min-w-[600px]">
           <div className="flex flex-col gap-4 border-b border-[#17211f]/10 p-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="relative flex items-center gap-2">
@@ -2520,10 +2475,9 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Balanced 320px Right Context Drawer */}
-        <aside className="flex flex-col gap-3.5 w-full xl:w-[320px] shrink-0">
+        <aside className="flex flex-col gap-3.5 xl:gap-4 w-full xl:w-[480px] shrink-0 h-auto xl:h-[calc(100vh-112px)]">
             {isRoutineOpen ? (
-              <section className="side-panel flex flex-col flex-1 min-h-[420px] animate-rise">
+              <section className="side-panel flex flex-col h-full animate-rise">
                 <div className="flex items-center justify-between border-b border-[#17211f]/10 pb-4 mb-4 shrink-0">
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold text-[#00A19B]">Daily Routine</p>
@@ -2598,7 +2552,7 @@ export default function Home() {
                 </div>
               </section>
             ) : isChatOpen ? (
-              <section className="side-panel flex flex-col flex-1 min-h-[420px] animate-rise">
+              <section className="side-panel flex flex-col h-full animate-rise">
                 <div className="flex items-center justify-between border-b border-[#17211f]/10 pb-4 mb-4 shrink-0">
                   <p className="text-sm font-semibold text-[#00A19B]">Chat Assistant</p>
                   <button onClick={() => setIsChatOpen(false)} className="text-[#17211f]/40 hover:text-[#17211f] transition-colors cursor-pointer" aria-label="Close Chat">
@@ -2639,7 +2593,7 @@ export default function Home() {
                 </div>
               </section>
             ) : formMode ? (
-              <section className="side-panel form-panel animate-rise delay-100 flex flex-col flex-1 overflow-y-auto custom-scrollbar">
+              <section className="side-panel form-panel animate-rise delay-100 flex flex-col h-full overflow-y-auto">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-[#00A19B]">
@@ -2911,7 +2865,7 @@ export default function Home() {
                 onClose={() => setIsDetailOpen(false)}
               />
             ) : searchQuery.trim().length > 0 ? (
-              <section className="side-panel animate-rise delay-100 flex flex-col flex-1 min-h-[360px]">
+              <section className="side-panel animate-rise delay-100 flex flex-col h-full">
                 <div className="flex items-center justify-between gap-3 border-b border-[#17211f]/10 pb-4 mb-4">
                   <p className="text-sm font-semibold text-[#00A19B]">
                     Search Results
@@ -2958,14 +2912,14 @@ export default function Home() {
                 </div>
               </section>
             ) : (
-              <div className="flex flex-col flex-1 gap-3.5 min-h-0">
-                {/* Today's Schedule / Selected Date Card */}
-                <section className="side-panel animate-rise delay-100 flex flex-col max-h-[460px] xl:max-h-none min-h-0">
+              <div className="flex flex-col flex-1 gap-3.5 xl:gap-4 overflow-y-auto pr-0.5 min-h-0">
+                {/* Main Events Schedule Panel */}
+                <section className="side-panel animate-rise delay-100 flex flex-col flex-1 min-h-0">
                   {/* Header */}
-                  <div className="flex items-start justify-between gap-2 shrink-0 pb-3 border-b border-[#17211f]/10">
-                    <div className="min-w-0">
+                  <div className="flex items-start justify-between gap-3 shrink-0 pb-3 border-b border-[#17211f]/10">
+                    <div>
                       <div className="flex items-center gap-2">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#00A19B] truncate">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#00A19B]">
                           {sameDay(selectedDate, today)
                             ? "Today's Schedule"
                             : splitView
@@ -2975,10 +2929,10 @@ export default function Home() {
                             : "Today's Schedule"}
                         </p>
                         {sameDay(selectedDate, today) && (
-                          <span className="flex h-2 w-2 rounded-full bg-[#00A19B] animate-pulse shrink-0" />
+                          <span className="flex h-2 w-2 rounded-full bg-[#00A19B] animate-pulse" />
                         )}
                       </div>
-                      <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#17211f] truncate">
+                      <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#17211f]">
                         {sameDay(selectedDate, today)
                           ? selectedDate.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
                           : splitView
@@ -2989,7 +2943,13 @@ export default function Home() {
                       </h2>
                     </div>
 
-                    <span className="shrink-0 rounded-full bg-[#17211f] px-2.5 py-0.5 text-xs font-bold text-[#E4DDD3]">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {sameDay(selectedDate, today) && (
+                        <span className="rounded-full bg-[#00A19B]/15 border border-[#00A19B]/25 px-2.5 py-0.5 text-xs font-bold text-[#00A19B]">
+                          Today
+                        </span>
+                      )}
+                      <span className="rounded-full bg-[#17211f] px-2.5 py-0.5 text-xs font-bold text-[#E4DDD3]">
                       {sameDay(selectedDate, today)
                             ? todayEvents.length
                             : splitView
@@ -3006,7 +2966,8 @@ export default function Home() {
                             : todayEvents.length) === 1
                         ? "event"
                         : "events"}
-                    </span>
+                      </span>
+                    </div>
                   </div>
 
                   {/* Date Tabs (Only shown when selected date is NOT today) */}
@@ -3273,46 +3234,8 @@ export default function Home() {
                 {/* Pinned Vault Items */}
                 <PinnedVaultPanel />
 
-                {/* Tony Assistant Dock */}
-                <section className="side-panel mt-auto shrink-0 animate-rise delay-200 py-3 px-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#00A19B]/15 text-[#00A19B] shrink-0" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                          <path d="M7.657 6.247c.11-.33.576-.33.686 0l.645 1.937a2.89 2.89 0 0 0 1.829 1.828l1.936.645c.33.11.33.576 0 .686l-1.937.645a2.89 2.89 0 0 0-1.828 1.829l-.645 1.936a.361.361 0 0 1-.686 0l-.645-1.937a2.89 2.89 0 0 0-1.828-1.828l-1.937-.645a.361.361 0 0 1 0-.686l1.937-.645a2.89 2.89 0 0 0 1.828-1.828z"/>
-                          <path d="M3.794 1.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387A1.73 1.73 0 0 0 4.593 5.69l-.387 1.162a.217.217 0 0 1-.412 0L3.407 5.69A1.73 1.73 0 0 0 2.31 4.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387A1.73 1.73 0 0 0 3.407 2.31z"/>
-                        </svg>
-                      </span>
-                      <p className="text-sm font-semibold text-[#17211f] truncate">Tony Assistant</p>
-                    </div>
-                    <span className="text-xs font-bold text-[#00A19B] shrink-0">Online</span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAssistantPrompt("summarize")}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#17211f]/10 bg-white/60 px-2.5 py-1 text-xs font-semibold text-[#17211f]/80 hover:bg-[#00A19B]/10 hover:border-[#00A19B]/30 hover:text-[#00A19B] transition-colors cursor-pointer"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M5 4a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1zm-.5 2.5A.5.5 0 0 1 5 6h6a.5.5 0 0 1 0 1H5a.5.5 0 0 1-.5-.5M5 8a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1zm0 2a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1z"/>
-                        <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm10-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1"/>
-                      </svg>
-                      <span>Summarize today</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAssistantPrompt("conflicts")}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#17211f]/10 bg-white/60 px-2.5 py-1 text-xs font-semibold text-[#17211f]/80 hover:bg-[#00A19B]/10 hover:border-[#00A19B]/30 hover:text-[#00A19B] transition-colors cursor-pointer"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z"/>
-                        <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0"/>
-                      </svg>
-                      <span>Check conflicts</span>
-                    </button>
-                  </div>
-
+                {/* Voice Assistant Dock */}
+                <section className="side-panel shrink-0 animate-rise delay-200 py-2.5 px-3.5">
                   {ChatInputComponent}
                 </section>
               </div>
@@ -3495,52 +3418,43 @@ function EventDetailsPanel({
 
   return (
     <section className="side-panel detail-panel animate-rise delay-100">
-      <div className="flex flex-col gap-2.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#00A19B]">Event details</p>
-            <h2 className="mt-1 text-xl font-semibold break-words">{event.title}</h2>
-          </div>
-          <button
-            className="form-close shrink-0"
-            type="button"
-            onClick={onClose}
-          >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-[#00A19B]">Event details</p>
+          <h2 className="mt-1 text-xl font-semibold">{event.title}</h2>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {isSportsEvent && onTogglePinScore && (
+            <button
+              type="button"
+              aria-pressed={isScorePinned}
+              onClick={onTogglePinScore}
+              className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B] ${
+                isScorePinned
+                  ? "bg-[#00A19B] border-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
+                  : "bg-white/80 border-[#00A19B]/30 text-[#00A19B] hover:bg-[#00A19B]/10"
+              }`}
+              title={isScorePinned ? "Unpin live score" : "Pin live score"}
+            >
+              <span aria-hidden="true">📌</span>
+              <span>{isScorePinned ? "Pinned" : "Pin Live Score"}</span>
+            </button>
+          )}
+          {onAddToTimeline && (
+            <button
+              type="button"
+              onClick={onAddToTimeline}
+              className="px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border border-[#00A19B]/30 bg-white/80 text-[#00A19B] hover:bg-[#00A19B] hover:text-white transition-all cursor-pointer"
+              title="Add this event to a Timeline Vault"
+            >
+              <span aria-hidden="true">⏳</span>
+              <span>To Timeline</span>
+            </button>
+          )}
+          <button className="form-close" type="button" onClick={onClose}>
             Close
           </button>
         </div>
-
-        {(isSportsEvent && onTogglePinScore) || onAddToTimeline ? (
-          <div className="flex items-center gap-2 flex-wrap">
-            {isSportsEvent && onTogglePinScore && (
-              <button
-                type="button"
-                aria-pressed={isScorePinned}
-                onClick={onTogglePinScore}
-                className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B] ${
-                  isScorePinned
-                    ? "bg-[#00A19B] border-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
-                    : "bg-white/80 border-[#00A19B]/30 text-[#00A19B] hover:bg-[#00A19B]/10"
-                }`}
-                title={isScorePinned ? "Unpin live score" : "Pin live score"}
-              >
-                <span aria-hidden="true">📌</span>
-                <span>{isScorePinned ? "Pinned" : "Pin Live Score"}</span>
-              </button>
-            )}
-            {onAddToTimeline && (
-              <button
-                type="button"
-                onClick={onAddToTimeline}
-                className="px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border border-[#00A19B]/30 bg-white/80 text-[#00A19B] hover:bg-[#00A19B] hover:text-white transition-all cursor-pointer"
-                title="Add this event to a Timeline Vault"
-              >
-                <span aria-hidden="true">⏳</span>
-                <span>To Timeline</span>
-              </button>
-            )}
-          </div>
-        ) : null}
       </div>
 
       <dl className="detail-list">
@@ -3678,9 +3592,9 @@ function EventCard({
   const isMissed = event.status === "missed";
 
   const content = (
-    <div className="flex flex-col gap-1.5 w-full min-w-0">
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+    <div className="flex items-center justify-between w-full gap-3">
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-1">
           {event.time && <p className="text-xs font-bold text-[#17211f]/80 shrink-0">{event.time}</p>}
           <span
             className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize shrink-0 ${
@@ -3695,17 +3609,18 @@ function EventCard({
           </span>
           {event.additionalInformation?.includes("[Repeats:") && (
             <span
-              className="text-[10px] text-[#00A19B] font-semibold flex items-center gap-1 bg-[#00A19B]/10 border border-[#00A19B]/20 px-1.5 py-0.5 rounded-full shrink-0"
+              className="text-[10px] text-[#00A19B] font-semibold flex items-center gap-1 bg-[#00A19B]/10 border border-[#00A19B]/20 px-2 py-0.5 rounded-full shrink-0"
               title="Recurring event"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 16 16">
                 <path d="M11 5.466V4H5a4 4 0 0 0-3.5 6.055 1 1 0 1 1-1.732 1A6 6 0 0 1 5 2h6V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384l-2.36 1.966a.25.25 0 0 1-.41-.192Zm3 5.068A6 6 0 0 1 11 14H5v1.466a.25.25 0 0 1-.41.192l-2.36-1.966a.25.25 0 0 1 0-.384l2.36-1.966a.25.25 0 0 1 .41.192V12h6a4 4 0 0 0 3.5-6.055 1 1 0 1 1 1.732-1A6 6 0 0 1 14 10.534Z"/>
               </svg>
+              <span>Repeats</span>
             </span>
           )}
           {vaultLinkCount > 0 && (
             <span
-              className="text-[10px] text-[#17211f]/80 font-bold flex items-center gap-1 bg-[#17211f]/8 border border-[#17211f]/15 px-1.5 py-0.5 rounded-full shrink-0"
+              className="text-[10px] text-[#17211f]/80 font-bold flex items-center gap-1 bg-[#17211f]/8 border border-[#17211f]/15 px-2 py-0.5 rounded-full shrink-0"
               title={`${vaultLinkCount} linked Vault ${vaultLinkCount === 1 ? "item" : "items"}`}
             >
               <span aria-hidden="true">🔒</span>
@@ -3713,95 +3628,95 @@ function EventCard({
             </span>
           )}
         </div>
+        
+        <div className="flex items-center gap-1.5 min-w-0">
+          {isCompleted && (
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#00A19B] text-white shadow-sm">
+              <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 16 16">
+                <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z" />
+              </svg>
+            </span>
+          )}
+          {isMissed && (
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#e06a67] text-white shadow-sm">
+              <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 16 16">
+                <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+              </svg>
+            </span>
+          )}
+          <h3 className={`text-base truncate ${isCompleted ? "text-[#17211f]/80 font-medium line-through opacity-80" : isMissed ? "text-[#b24845] font-bold opacity-90" : "font-bold text-[#17211f]"}`}>
+            {event.title}
+          </h3>
+        </div>
 
-        {(showTickButton || (isSportsEvent && onTogglePinScore)) && (
-          <div className="flex items-center gap-1 shrink-0">
-            {isSportsEvent && onTogglePinScore && (
-              <button
-                type="button"
-                aria-pressed={isScorePinned}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTogglePinScore(e);
-                }}
-                className={`min-h-[26px] px-2 py-0.5 rounded-full border text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B] ${
-                  isScorePinned
-                    ? "border-[#00A19B] bg-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
-                    : "border-[#00A19B]/30 bg-white/80 text-[#00A19B] hover:border-[#00A19B] hover:bg-[#00A19B]/10"
-                }`}
-                title={isScorePinned ? "Unpin live score" : "Pin live score"}
-                aria-label={isScorePinned ? `Unpin live score for ${event.title}` : `Pin live score for ${event.title}`}
-              >
-                <span aria-hidden="true">📌</span>
-                <span>{isScorePinned ? "Pinned" : "Pin"}</span>
-              </button>
-            )}
-            {showTickButton && onToggleStatus && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleStatus(e);
-                }}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
-                  isCompleted
-                    ? "border-[#00A19B] bg-[#00A19B] text-white shadow-md hover:bg-[#008984]"
-                    : "border-[#00A19B]/30 bg-white/80 text-[#00A19B]/50 hover:border-[#00A19B] hover:bg-[#00A19B]/10 hover:text-[#00A19B]"
-                }`}
-                title={isCompleted ? "Completed (click to mark pending)" : "Mark as completed"}
-                aria-label={isCompleted ? "Completed" : "Mark as completed"}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16">
-                  <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/>
-                </svg>
-              </button>
-            )}
-
-            {showTickButton && onToggleMissed && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleMissed(e);
-                }}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
-                  isMissed
-                    ? "border-[#e06a67] bg-[#e06a67] text-white shadow-md hover:bg-[#d55b58]"
-                    : "border-[#e06a67]/30 bg-white/80 text-[#e06a67]/70 hover:border-[#e06a67] hover:bg-[#e06a67]/10 hover:text-[#e06a67]"
-                }`}
-                title={isMissed ? "Missed (click to mark pending)" : "Mark as missed"}
-                aria-label={isMissed ? "Missed" : "Mark as missed"}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16">
-                  <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
-                </svg>
-              </button>
-            )}
-          </div>
-        )}
+        {event.location && <p className="text-xs opacity-70 truncate mt-0.5">{event.location}</p>}
       </div>
 
-      <div className="flex items-center gap-1.5 min-w-0">
-        {isCompleted && (
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#00A19B] text-white shadow-sm">
-            <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 16 16">
-              <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z" />
-            </svg>
-          </span>
-        )}
-        {isMissed && (
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#e06a67] text-white shadow-sm">
-            <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 16 16">
-              <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
-            </svg>
-          </span>
-        )}
-        <h3 className={`text-base truncate ${isCompleted ? "text-[#17211f]/80 font-medium line-through opacity-80" : isMissed ? "text-[#b24845] font-bold opacity-90" : "font-bold text-[#17211f]"}`}>
-          {event.title}
-        </h3>
-      </div>
+      {(showTickButton || (isSportsEvent && onTogglePinScore)) && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isSportsEvent && onTogglePinScore && (
+            <button
+              type="button"
+              aria-pressed={isScorePinned}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePinScore(e);
+              }}
+              className={`min-h-[32px] px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A19B] ${
+                isScorePinned
+                  ? "border-[#00A19B] bg-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
+                  : "border-[#00A19B]/30 bg-white/80 text-[#00A19B] hover:border-[#00A19B] hover:bg-[#00A19B]/10"
+              }`}
+              title={isScorePinned ? "Unpin live score" : "Pin live score"}
+              aria-label={isScorePinned ? `Unpin live score for ${event.title}` : `Pin live score for ${event.title}`}
+            >
+              <span aria-hidden="true">📌</span>
+              <span>{isScorePinned ? "Pinned" : "Pin"}</span>
+            </button>
+          )}
+          {showTickButton && onToggleStatus && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleStatus(e);
+              }}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
+                isCompleted
+                  ? "border-[#00A19B] bg-[#00A19B] text-white shadow-md hover:bg-[#008984]"
+                  : "border-[#00A19B]/30 bg-white/80 text-[#00A19B]/50 hover:border-[#00A19B] hover:bg-[#00A19B]/10 hover:text-[#00A19B]"
+              }`}
+              title={isCompleted ? "Completed (click to mark pending)" : "Mark as completed"}
+              aria-label={isCompleted ? "Completed" : "Mark as completed"}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/>
+              </svg>
+            </button>
+          )}
 
-      {event.location && <p className="text-xs opacity-70 truncate">{event.location}</p>}
+          {showTickButton && onToggleMissed && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleMissed(e);
+              }}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
+                isMissed
+                  ? "border-[#e06a67] bg-[#e06a67] text-white shadow-md hover:bg-[#d55b58]"
+                  : "border-[#e06a67]/30 bg-white/80 text-[#e06a67]/70 hover:border-[#e06a67] hover:bg-[#e06a67]/10 hover:text-[#e06a67]"
+              }`}
+              title={isMissed ? "Missed (click to mark pending)" : "Mark as missed"}
+              aria-label={isMissed ? "Missed" : "Mark as missed"}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 
