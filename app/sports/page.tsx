@@ -24,6 +24,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { usePinnedMatches } from "@/lib/live-score-store";
 import { buildSportsTag, detectSportsEvent, stripEventMetadataTags } from "@/lib/sports-event";
 import { AppSidebar } from "@/components/app-sidebar";
+import { FollowSportsModal } from "@/components/follow-sports-modal";
 
 type UpcomingSportsEvent = {
   id: string;
@@ -59,7 +60,22 @@ type FavoriteEntity = {
   entity_name: string;
 };
 
-const SPORTS_FILTERS = ["all", "football", "cricket", "f1", "kabaddi"];
+const BASE_SPORTS_FILTERS = ["all", "football", "cricket", "f1", "kabaddi"];
+
+function formatSportFilterLabel(sport: string): string {
+  switch (sport.toLowerCase()) {
+    case "all":
+      return "All";
+    case "f1":
+      return "F1";
+    case "nfl":
+      return "NFL";
+    case "mma":
+      return "MMA";
+    default:
+      return sport.charAt(0).toUpperCase() + sport.slice(1);
+  }
+}
 
 function getSportMeta(sport: string) {
   switch (sport.toLowerCase()) {
@@ -113,10 +129,86 @@ function getSportMeta(sport: string) {
         badgeClass: "bg-purple-500/10 text-purple-700 border-purple-500/20",
         glowGradient: "from-purple-500/20 via-[#00A19B]/10 to-transparent",
       };
+    case "basketball":
+      return {
+        label: "Basketball",
+        icon: (
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3 12h18M12 3v18"/>
+            <path d="M5.6 5.6a10 10 0 0 1 0 12.8M18.4 5.6a10 10 0 0 0 0 12.8"/>
+          </svg>
+        ),
+        badgeClass: "bg-orange-500/10 text-orange-800 border-orange-500/20",
+        glowGradient: "from-orange-500/20 via-[#00A19B]/10 to-transparent",
+      };
+    case "tennis":
+      return {
+        label: "Tennis",
+        icon: (
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M4.6 7.5a7 7 0 0 1 0 9M19.4 7.5a7 7 0 0 0 0 9"/>
+          </svg>
+        ),
+        badgeClass: "bg-lime-500/10 text-lime-800 border-lime-500/25",
+        glowGradient: "from-lime-500/20 via-[#00A19B]/10 to-transparent",
+      };
+    case "nfl":
+      return {
+        label: "NFL",
+        icon: (
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <ellipse cx="12" cy="12" rx="9" ry="5.5" transform="rotate(-35 12 12)"/>
+            <path d="M9.5 14.5l5-5M11 11l2 2"/>
+          </svg>
+        ),
+        badgeClass: "bg-amber-700/10 text-amber-900 border-amber-700/20",
+        glowGradient: "from-amber-700/20 via-[#00A19B]/10 to-transparent",
+      };
+    case "baseball":
+      return {
+        label: "Baseball",
+        icon: (
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M7.5 4.8a11 11 0 0 1 0 14.4M16.5 4.8a11 11 0 0 0 0 14.4" strokeDasharray="2 2"/>
+          </svg>
+        ),
+        badgeClass: "bg-sky-500/10 text-sky-800 border-sky-500/20",
+        glowGradient: "from-sky-500/20 via-[#00A19B]/10 to-transparent",
+      };
+    case "hockey":
+      return {
+        label: "Hockey",
+        icon: (
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M5 4l9.5 14.5a2 2 0 0 0 1.7.9H20"/>
+            <circle cx="7" cy="19" r="1.5"/>
+          </svg>
+        ),
+        badgeClass: "bg-cyan-500/10 text-cyan-800 border-cyan-500/20",
+        glowGradient: "from-cyan-500/20 via-[#00A19B]/10 to-transparent",
+      };
+    case "mma":
+      return {
+        label: "MMA",
+        icon: (
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polygon points="7.5,3 16.5,3 21,7.5 21,16.5 16.5,21 7.5,21 3,16.5 3,7.5"/>
+          </svg>
+        ),
+        badgeClass: "bg-red-500/10 text-red-700 border-red-500/20",
+        glowGradient: "from-red-500/20 via-[#00A19B]/10 to-transparent",
+      };
     default:
       return {
-        label: sport,
-        icon: null,
+        label: formatSportFilterLabel(sport || "Other"),
+        icon: (
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+          </svg>
+        ),
         badgeClass: "bg-[#00A19B]/10 text-[#00A19B] border-[#00A19B]/20",
         glowGradient: "from-[#00A19B]/20 to-transparent",
       };
@@ -128,6 +220,9 @@ function SortableItem({
   index = 0,
   subtitle,
   highlightNext = false,
+  canUnfollow = false,
+  unfollowing = false,
+  onUnfollow,
   onClick,
   isSelected,
 }: {
@@ -135,6 +230,9 @@ function SortableItem({
   index?: number;
   subtitle?: string;
   highlightNext?: boolean;
+  canUnfollow?: boolean;
+  unfollowing?: boolean;
+  onUnfollow?: () => void;
   onClick: () => void;
   isSelected: boolean;
 }) {
@@ -188,23 +286,43 @@ function SortableItem({
               <span>{meta.label}</span>
             </span>
 
-            {/* Tactile drag grip */}
-            <div
-              {...attributes}
-              {...listeners}
-              onClick={(e) => e.stopPropagation()}
-              className="p-1.5 -mr-1.5 rounded-lg text-[#17211f]/30 hover:text-[#17211f]/80 hover:bg-[#17211f]/5 transition-colors cursor-grab active:cursor-grabbing"
-              title="Drag to reorder"
-              aria-label="Drag to reorder"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
-                <circle cx="5" cy="4" r="1.5" />
-                <circle cx="11" cy="4" r="1.5" />
-                <circle cx="5" cy="8" r="1.5" />
-                <circle cx="11" cy="8" r="1.5" />
-                <circle cx="5" cy="12" r="1.5" />
-                <circle cx="11" cy="12" r="1.5" />
-              </svg>
+            <div className="flex items-center gap-0.5 -mr-1.5">
+              {canUnfollow && onUnfollow && (
+                <button
+                  type="button"
+                  disabled={unfollowing}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUnfollow();
+                  }}
+                  className="p-1.5 rounded-lg text-[#17211f]/35 hover:text-[#D56B68] hover:bg-[#D56B68]/10 transition-colors cursor-pointer disabled:opacity-40"
+                  title="Unfollow"
+                  aria-label={`Unfollow ${entity.entity_name}`}
+                >
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+
+              {/* Tactile drag grip */}
+              <div
+                {...attributes}
+                {...listeners}
+                onClick={(e) => e.stopPropagation()}
+                className="p-1.5 rounded-lg text-[#17211f]/30 hover:text-[#17211f]/80 hover:bg-[#17211f]/5 transition-colors cursor-grab active:cursor-grabbing"
+                title="Drag to reorder"
+                aria-label="Drag to reorder"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
+                  <circle cx="5" cy="4" r="1.5" />
+                  <circle cx="11" cy="4" r="1.5" />
+                  <circle cx="5" cy="8" r="1.5" />
+                  <circle cx="11" cy="8" r="1.5" />
+                  <circle cx="5" cy="12" r="1.5" />
+                  <circle cx="11" cy="12" r="1.5" />
+                </svg>
+              </div>
             </div>
           </div>
 
@@ -293,6 +411,8 @@ export default function SportsPage() {
   const [selectedMatches, setSelectedMatches] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{ success?: string; error?: string } | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [isFollowModalOpen, setIsFollowModalOpen] = useState(false);
+  const [unfollowingId, setUnfollowingId] = useState<string | null>(null);
   const [upcomingSportsEvents, setUpcomingSportsEvents] = useState<UpcomingSportsEvent[]>([]);
 
   // In-memory + sessionStorage cache for instant match schedule display
@@ -537,14 +657,100 @@ export default function SportsPage() {
     };
   }, [user]);
 
+  const availableFilters = useMemo(() => {
+    const extras = new Set<string>();
+    for (const e of entities) {
+      const sportKey = (e.sport || "").toLowerCase();
+      if (sportKey && !BASE_SPORTS_FILTERS.includes(sportKey)) {
+        extras.add(sportKey);
+      }
+    }
+    return [...BASE_SPORTS_FILTERS, ...Array.from(extras).sort()];
+  }, [entities]);
+
   const filterCounts = useMemo(() => {
     const counts: Record<string, number> = { all: entities.length };
-    for (const s of SPORTS_FILTERS) {
+    for (const s of availableFilters) {
       if (s === "all") continue;
       counts[s] = entities.filter((e) => e.sport?.toLowerCase() === s).length;
     }
     return counts;
-  }, [entities]);
+  }, [entities, availableFilters]);
+
+  const existingNames = useMemo(
+    () =>
+      new Set(
+        entities.map(
+          (e) => `${(e.entity_name || "").toLowerCase()}|${(e.sport || "").toLowerCase()}`
+        )
+      ),
+    [entities]
+  );
+
+  function showToast(next: { success?: string; error?: string }) {
+    setToast(next);
+    setTimeout(() => setToast(null), 4000);
+  }
+
+  function handleFollowed(newEntity: FavoriteEntity) {
+    setEntities((prev) => {
+      if (prev.some((e) => e.id === newEntity.id)) return prev;
+      const updated = [...prev, newEntity];
+      try {
+        localStorage.setItem("cachedFavoriteEntities", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    showToast({ success: `Now following ${newEntity.entity_name}` });
+    handleSelectEntity(newEntity);
+  }
+
+  async function handleUnfollow(entity: FavoriteEntity) {
+    if (!window.confirm(`Unfollow ${entity.entity_name}?`)) return;
+    setUnfollowingId(entity.id);
+    try {
+      const res = await fetch(`/api/sports/follow?id=${encodeURIComponent(entity.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast({ error: data.error || "Could not unfollow." });
+        return;
+      }
+
+      const nextSport = entity.sport?.toLowerCase();
+      setEntities((prev) => {
+        const updated = prev.filter((e) => e.id !== entity.id);
+        try {
+          localStorage.setItem("cachedFavoriteEntities", JSON.stringify(updated));
+          localStorage.setItem("favoriteTeamsOrder", JSON.stringify(updated.map((e) => e.id)));
+        } catch {}
+        if (
+          filter === nextSport &&
+          !BASE_SPORTS_FILTERS.includes(nextSport) &&
+          !updated.some((e) => e.sport?.toLowerCase() === nextSport)
+        ) {
+          setFilter("all");
+        }
+        return updated;
+      });
+
+      delete scheduleCacheRef.current[entity.id];
+      try {
+        sessionStorage.setItem("sportsScheduleCache", JSON.stringify(scheduleCacheRef.current));
+      } catch {}
+
+      if (selectedEntity?.id === entity.id) {
+        setSelectedEntity(null);
+        setScheduleData([]);
+      }
+      showToast({ success: `Unfollowed ${entity.entity_name}` });
+    } catch {
+      showToast({ error: "Network error while unfollowing." });
+    } finally {
+      setUnfollowingId(null);
+    }
+  }
 
   const nextUpEvents = upcomingSportsEvents.slice(0, 3);
 
@@ -580,6 +786,18 @@ export default function SportsPage() {
         return { text: "Race & qualifying schedule", isHighlight: false };
       case "kabaddi":
         return { text: "Pro Kabaddi fixture tracker", isHighlight: false };
+      case "basketball":
+        return { text: "NBA & basketball fixtures", isHighlight: false };
+      case "tennis":
+        return { text: "Tour & match schedule", isHighlight: false };
+      case "nfl":
+        return { text: "NFL game schedule", isHighlight: false };
+      case "baseball":
+        return { text: "MLB & baseball fixtures", isHighlight: false };
+      case "hockey":
+        return { text: "NHL & hockey fixtures", isHighlight: false };
+      case "mma":
+        return { text: "Fight cards & events", isHighlight: false };
       default:
         return { text: "Calendar sync ready", isHighlight: false };
     }
@@ -777,11 +995,23 @@ export default function SportsPage() {
       <AppSidebar />
       <div className="flex-1 min-w-0">
       {/* Header */}
-      <div className="mx-auto w-full max-w-[1600px] px-6 pt-8 pb-5 border-b border-[#17211f]/10">
-        <h1 className="text-3xl font-bold tracking-tight text-[#17211f]">Favorite Teams</h1>
-        <p className="mt-1 text-sm font-medium text-[#17211f]/60">
-          {entities.length} followed {entities.length === 1 ? "team & league" : "teams & leagues"} · Synced with {currentMonthLabel} calendar
-        </p>
+      <div className="mx-auto w-full max-w-[1600px] px-6 pt-8 pb-5 border-b border-[#17211f]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-[#17211f]">Favorite Teams</h1>
+          <p className="mt-1 text-sm font-medium text-[#17211f]/60">
+            {entities.length} followed {entities.length === 1 ? "team & league" : "teams & leagues"} · Synced with {currentMonthLabel} calendar
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsFollowModalOpen(true)}
+          className="inline-flex items-center justify-center gap-2 self-start sm:self-auto rounded-full bg-[#00A19B] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#00A19B]/25 transition-all hover:bg-[#008984] hover:-translate-y-0.5 cursor-pointer"
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          <span>Follow</span>
+        </button>
       </div>
 
       <div className="mx-auto w-full max-w-[1600px] px-6 py-6">
@@ -838,17 +1068,17 @@ export default function SportsPage() {
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           {/* Filters */}
           <div className="flex flex-wrap gap-2">
-            {SPORTS_FILTERS.map((s) => (
+            {availableFilters.map((s) => (
               <button
                 key={s}
                 onClick={() => setFilter(s)}
-                className={`rounded-full px-4 py-2 text-sm font-semibold capitalize transition-all duration-200 cursor-pointer ${
+                className={`rounded-full px-4 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer ${
                   filter === s
                     ? "bg-[#00A19B] text-white shadow-md shadow-[#00A19B]/30"
                     : "bg-white/60 text-[#17211f]/70 hover:bg-white hover:text-[#17211f] shadow-sm border border-[#17211f]/10"
                 }`}
               >
-                {s === "f1" ? "F1" : s} ({filterCounts[s] ?? 0})
+                {formatSportFilterLabel(s)} ({filterCounts[s] ?? 0})
               </button>
             ))}
           </div>
@@ -905,8 +1135,18 @@ export default function SportsPage() {
             <p className="mt-2 text-[#17211f]/60 max-w-sm">
               {filter === "all"
                 ? "You haven't added any favorite teams yet."
-                : `You don't have any favorite ${filter} teams.`}
+                : `You don't have any favorite ${formatSportFilterLabel(filter)} teams.`}
             </p>
+            <button
+              type="button"
+              onClick={() => setIsFollowModalOpen(true)}
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#00A19B] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#00A19B]/25 transition-all hover:bg-[#008984] cursor-pointer"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+              <span>Follow a team or feed</span>
+            </button>
           </div>
         ) : (
           <div className="flex justify-between gap-8 items-start h-full pb-10">
@@ -916,6 +1156,7 @@ export default function SportsPage() {
                   <div className={`grid grid-cols-1 gap-5 ${selectedEntity ? 'sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>
                     {filteredEntities.map((entity, index) => {
                       const hint = getEntityCalendarHint(entity);
+                      const isUserOwned = Boolean(entity.user_id && user && entity.user_id === user.id);
                       return (
                         <SortableItem
                           key={entity.id}
@@ -923,6 +1164,9 @@ export default function SportsPage() {
                           entity={entity}
                           subtitle={hint.text}
                           highlightNext={hint.isHighlight}
+                          canUnfollow={isUserOwned}
+                          unfollowing={unfollowingId === entity.id}
+                          onUnfollow={() => void handleUnfollow(entity)}
                           isSelected={selectedEntity?.id === entity.id}
                           onClick={() => handleSelectEntity(entity)}
                         />
@@ -1148,6 +1392,12 @@ export default function SportsPage() {
           )}
         </div>
       )}
+      <FollowSportsModal
+        isOpen={isFollowModalOpen}
+        existingNames={existingNames}
+        onFollowed={handleFollowed}
+        onClose={() => setIsFollowModalOpen(false)}
+      />
       </div>
     </main>
   );
