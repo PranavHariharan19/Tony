@@ -1,6 +1,68 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { fetchAndParseIcsSchedule } from "@/lib/ics-parser";
+import { normalizeSportKey } from "@/lib/sports-catalog";
+
+function formatEspnGenericEvent(event: any, sportKey: string) {
+  const d = new Date(event.date);
+  const competition = event.competitions?.[0];
+  const venueName = competition?.venue?.fullName;
+  const venueCity = competition?.venue?.address?.city;
+  const venue = venueName
+    ? venueCity && !venueName.toLowerCase().includes(venueCity.toLowerCase())
+      ? `${venueName}, ${venueCity}`
+      : venueName
+    : venueCity || "TBA";
+
+  let title = event.name || event.shortName || "Match";
+  let homeComp: any = null;
+  let awayComp: any = null;
+  if (competition?.competitors && competition.competitors.length >= 2) {
+    homeComp =
+      competition.competitors.find((c: any) => c.homeAway === "home") ||
+      competition.competitors[0];
+    awayComp =
+      competition.competitors.find((c: any) => c.homeAway === "away") ||
+      competition.competitors[1];
+    const hName = homeComp?.team?.displayName || homeComp?.athlete?.displayName || "TBA";
+    const aName = awayComp?.team?.displayName || awayComp?.athlete?.displayName || "TBA";
+    if (hName !== "TBA" && aName !== "TBA") {
+      const leagueName = event.league?.name || "";
+      title = `${hName} vs ${aName}${leagueName ? ` (${leagueName})` : ""}`;
+    }
+  }
+
+  const state = event.status?.type?.state;
+  const isLive = state === "in";
+  const shortDetail =
+    event.status?.type?.shortDetail ||
+    event.status?.type?.detail ||
+    (isLive ? "LIVE" : state === "post" ? "FT" : undefined);
+
+  return {
+    id: String(event.id),
+    title,
+    date: new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(d),
+    time: new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(d),
+    venue,
+    timestamp: d.getTime(),
+    sport: sportKey,
+    isLive,
+    status: state,
+    statusDetail: shortDetail,
+  };
+}
 
 function formatEspnSoccerMatch(match: any) {
   const d = new Date(match.date);
@@ -98,14 +160,147 @@ export async function GET(request: NextRequest) {
   try {
     let schedule: any[] = [];
 
-    const isFootball =
-      teamData.sport?.toLowerCase() === "football" ||
-      provider === "api-football" ||
-      provider === "thesportsdb" ||
-      provider === "sofascore" ||
-      entityName.toLowerCase().includes("ronaldo");
+    const normalizedProvider = (provider || "").toLowerCase().trim();
+    const normalizedSport = normalizeSportKey(teamData.sport);
 
-    if (isFootball) {
+    const isFootball =
+      normalizedProvider !== "ics" &&
+      normalizedProvider !== "espn" &&
+      normalizedProvider !== "thesportsdb" &&
+      (teamData.sport?.toLowerCase() === "football" ||
+        provider === "api-football" ||
+        provider === "sofascore" ||
+        entityName.toLowerCase().includes("ronaldo"));
+
+    if (normalizedProvider === "ics") {
+      schedule = await fetchAndParseIcsSchedule(external_id, normalizedSport, {
+        revalidateSeconds: 21600,
+        includePast: false,
+      });
+    } else if (normalizedProvider === "espn") {
+      // external_id format: "<sportPath>/<league>/<team|league|player>/<optionalId>"
+      const parts = String(external_id || "").split("/").filter(Boolean);
+      const sportPath = parts[0] || "soccer";
+      const league = parts[1] || "all";
+      const kind = parts[2] || "team";
+      const targetId = parts[3] || "";
+      const now = Date.now() - 4 * 3600 * 1000;
+      const events: any[] = [];
+
+      if (kind === "team" && targetId) {
+        const urls =
+          sportPath === "soccer"
+            ? [
+                `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${targetId}/schedule?fixture=true`,
+                `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${targetId}/schedule`,
+              ]
+            : [
+                `https://site.api.espn.com/apis/site/v2/sports/${sportPath}/${league}/teams/${targetId}/schedule`,
+              ];
+
+        const responses = await Promise.all(
+          urls.map((url) =>
+            fetch(url, { next: { revalidate: 3600 } })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          )
+        );
+        for (const data of responses) {
+          if (Array.isArray(data?.events)) {
+            events.push(...data.events);
+          }
+        }
+      } else if (kind === "league" || kind === "player") {
+        // Fetch current & upcoming scoreboard windows
+        const boardUrl =
+          sportPath === "soccer"
+            ? `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard`
+            : `https://site.api.espn.com/apis/site/v2/sports/${sportPath}/${league}/scoreboard`;
+        const data = await fetch(boardUrl, { next: { revalidate: 3600 } })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+        if (Array.isArray(data?.events)) {
+          if (kind === "player") {
+            const pLower = entityName.toLowerCase();
+            events.push(
+              ...data.events.filter((ev: any) =>
+                JSON.stringify(ev.competitions?.[0]?.competitors || ev.name || "")
+                  .toLowerCase()
+                  .includes(pLower)
+              )
+            );
+            // If no direct player match on scoreboard today, return upcoming tour events
+            if (events.length === 0) {
+              events.push(...data.events);
+            }
+          } else {
+            events.push(...data.events);
+          }
+        }
+      }
+
+      const seen = new Set<string>();
+      schedule = events
+        .map((ev) => formatEspnGenericEvent(ev, normalizedSport))
+        .filter((ev) => ev.timestamp >= now)
+        .filter((ev) => {
+          if (seen.has(ev.id)) return false;
+          seen.add(ev.id);
+          return true;
+        })
+        .sort((a, b) => a.timestamp - b.timestamp);
+    } else if (normalizedProvider === "thesportsdb") {
+      const [kind, idVal] = String(external_id || "").includes(":")
+        ? String(external_id).split(":")
+        : ["team", String(external_id || "")];
+      const endpoint =
+        kind === "league"
+          ? `https://www.thesportsdb.com/api/v1/json/3/eventsnextleague.php?id=${encodeURIComponent(idVal)}`
+          : `https://www.thesportsdb.com/api/v1/json/3/eventsnext.php?id=${encodeURIComponent(idVal)}`;
+
+      const res = await fetch(endpoint, { next: { revalidate: 3600 } });
+      if (res.ok) {
+        const data = await res.json();
+        const rows = Array.isArray(data?.events) ? data.events : [];
+        const now = Date.now() - 4 * 3600 * 1000;
+        schedule = rows
+          .map((ev: any) => {
+            const isoStr = ev.strTimestamp
+              ? ev.strTimestamp.endsWith("Z")
+                ? ev.strTimestamp
+                : `${ev.strTimestamp}Z`
+              : ev.dateEvent
+              ? `${ev.dateEvent}T${ev.strTime || "00:00:00"}Z`
+              : "";
+            const d = isoStr ? new Date(isoStr) : new Date(NaN);
+            if (Number.isNaN(d.getTime())) return null;
+            return {
+              id: String(ev.idEvent),
+              title:
+                ev.strEvent ||
+                `${ev.strHomeTeam || "TBA"} vs ${ev.strAwayTeam || "TBA"}`,
+              date: new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Kolkata",
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+              }).format(d),
+              time: new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Kolkata",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              }).format(d),
+              venue: ev.strVenue || ev.strLeague || "TBA",
+              timestamp: d.getTime(),
+              sport: normalizedSport,
+            };
+          })
+          .filter((item: any): item is NonNullable<typeof item> => item !== null)
+          .filter((item: any) => item.timestamp >= now)
+          .sort((a: any, b: any) => a.timestamp - b.timestamp);
+      }
+    } else if (isFootball) {
       const lowerName = entityName.toLowerCase().trim();
       const lowerExtId = (external_id || "").toLowerCase().trim();
 
