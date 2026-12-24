@@ -199,7 +199,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     [defaultCommandHandler]
   );
 
-  const voice = useVoiceAssistant({ onCommand: handleCommand });
+  const voice = useVoiceAssistant({
+    storageUserId: user?.id ?? null,
+    onCommand: handleCommand,
+  });
 
   const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);

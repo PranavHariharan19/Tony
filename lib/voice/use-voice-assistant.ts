@@ -14,6 +14,7 @@ export type VoiceLanguage = "en-IN" | "en-US";
 export type VoiceEngine = "browser" | "gemini";
 
 export interface UseVoiceAssistantOptions {
+  storageUserId?: string | null;
   onCommand: (
     transcript: string,
     reply: (text: string, expectReply?: boolean) => void
@@ -23,7 +24,62 @@ export interface UseVoiceAssistantOptions {
 const MUTED_KEY = "tony.voice.muted";
 const LANG_KEY = "tony.voice.lang";
 const ENGINE_KEY = "tony.voice.engine";
+const HISTORY_KEY_PREFIX = "tony.voice.history.";
+const MAX_PERSISTED_MESSAGES = 50;
 const PREF_EVENT = "tony-voice-pref-change";
+const HISTORY_EVENT = "tony-voice-history-change";
+const EMPTY_MESSAGES: VoiceChatMessage[] = [];
+
+const historyCache = new Map<string, { raw: string | null; parsed: VoiceChatMessage[] }>();
+
+function getHistoryKey(userId: string | null | undefined): string | null {
+  return userId ? `${HISTORY_KEY_PREFIX}${userId}` : null;
+}
+
+function subscribeHistory(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const handler = () => callback();
+  window.addEventListener(HISTORY_EVENT, handler);
+  return () => window.removeEventListener(HISTORY_EVENT, handler);
+}
+
+function readHistorySnapshot(key: string | null): VoiceChatMessage[] {
+  if (!key || typeof window === "undefined") return EMPTY_MESSAGES;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    const cached = historyCache.get(key);
+    if (cached && cached.raw === raw) {
+      return cached.parsed;
+    }
+    const parsed = raw
+      ? (JSON.parse(raw) as unknown[]).filter(
+          (item): item is VoiceChatMessage =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof (item as VoiceChatMessage).id === "string" &&
+            ((item as VoiceChatMessage).role === "user" ||
+              (item as VoiceChatMessage).role === "system") &&
+            typeof (item as VoiceChatMessage).text === "string" &&
+            typeof (item as VoiceChatMessage).timestamp === "string"
+        )
+      : EMPTY_MESSAGES;
+    historyCache.set(key, { raw, parsed });
+    return parsed;
+  } catch {
+    return EMPTY_MESSAGES;
+  }
+}
+
+function writeHistory(key: string | null, messages: VoiceChatMessage[]) {
+  if (!key || typeof window === "undefined") return;
+  const trimmed = messages.slice(-MAX_PERSISTED_MESSAGES);
+  try {
+    const raw = JSON.stringify(trimmed);
+    window.sessionStorage.setItem(key, raw);
+    historyCache.set(key, { raw, parsed: trimmed });
+  } catch {}
+  window.dispatchEvent(new Event(HISTORY_EVENT));
+}
 const MAX_RECORDING_MS = 20_000;
 
 function subscribePrefs(callback: () => void) {
@@ -132,8 +188,42 @@ export function createVoiceMessage(
   };
 }
 
-export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
-  const [messages, setMessages] = useState<VoiceChatMessage[]>([]);
+export function useVoiceAssistant({
+  storageUserId = null,
+  onCommand,
+}: UseVoiceAssistantOptions) {
+  const historyKey = getHistoryKey(storageUserId);
+  const storedMessages = useSyncExternalStore(
+    subscribeHistory,
+    () => readHistorySnapshot(historyKey),
+    () => EMPTY_MESSAGES
+  );
+  const [ephemeralMessages, setEphemeralMessages] = useState<VoiceChatMessage[]>([]);
+  const messages = historyKey ? storedMessages : ephemeralMessages;
+
+  const appendMessage = useCallback(
+    (msg: VoiceChatMessage) => {
+      if (historyKey) {
+        const current = readHistorySnapshot(historyKey);
+        writeHistory(historyKey, [...current, msg]);
+      } else {
+        setEphemeralMessages((prev) => [...prev, msg].slice(-MAX_PERSISTED_MESSAGES));
+      }
+    },
+    [historyKey]
+  );
+
+  const setMessages = useCallback(
+    (next: VoiceChatMessage[]) => {
+      if (historyKey) {
+        writeHistory(historyKey, next);
+      } else {
+        setEphemeralMessages(next.slice(-MAX_PERSISTED_MESSAGES));
+      }
+    },
+    [historyKey]
+  );
+
   const [status, setStatus] = useState<VoiceAssistantStatus>("idle");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [inputText, setInputText] = useState("");
@@ -398,7 +488,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
   const reply = useCallback(
     (text: string, expectReply = false) => {
       clearExpectReplyTimer();
-      setMessages((prev) => [...prev, createVoiceMessage("system", text)]);
+      appendMessage(createVoiceMessage("system", text));
 
       if (
         isMutedRef.current ||
@@ -441,7 +531,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
 
       window.speechSynthesis.speak(utterance);
     },
-    [clearExpectReplyTimer, startListening]
+    [appendMessage, clearExpectReplyTimer, startListening]
   );
 
   const runCommand = useCallback(
@@ -451,7 +541,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
       clearExpectReplyTimer();
       setError(null);
       setInterimTranscript("");
-      setMessages((prev) => [...prev, createVoiceMessage("user", cleaned)]);
+      appendMessage(createVoiceMessage("user", cleaned));
       setStatus("thinking");
       try {
         await onCommandRef.current(cleaned, reply);
@@ -462,7 +552,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
         setStatus((curr) => (curr === "thinking" ? "idle" : curr));
       }
     },
-    [clearExpectReplyTimer, reply]
+    [appendMessage, clearExpectReplyTimer, reply]
   );
 
   useEffect(() => {
@@ -500,10 +590,18 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
   }, [status, stopListening, stopSpeaking, startListening]);
 
   const clearMessages = useCallback(() => {
-    setMessages([]);
+    if (historyKey) {
+      try {
+        window.sessionStorage.removeItem(historyKey);
+        historyCache.set(historyKey, { raw: null, parsed: EMPTY_MESSAGES });
+      } catch {}
+      window.dispatchEvent(new Event(HISTORY_EVENT));
+    } else {
+      setEphemeralMessages([]);
+    }
     setInterimTranscript("");
     setError(null);
-  }, []);
+  }, [historyKey]);
 
   useEffect(() => {
     const SpeechRecognition = getSpeechRecognitionCtor();
