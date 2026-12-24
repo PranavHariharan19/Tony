@@ -1,0 +1,247 @@
+"use client";
+
+import { useEffect, useId, useRef } from "react";
+import { useAuth } from "@/lib/auth-context";
+import { useVoiceAssistantContext } from "@/components/voice-assistant-provider";
+
+function attachClosedByFallback(dialog: HTMLDialogElement) {
+  if ("closedBy" in HTMLDialogElement.prototype) return () => {};
+  let pressedOutside = false;
+  const isOutside = (e: PointerEvent) => {
+    const r = dialog.getBoundingClientRect();
+    return (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    );
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    pressedOutside = isOutside(e);
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (pressedOutside && isOutside(e)) {
+      dialog.close();
+    }
+    pressedOutside = false;
+  };
+  dialog.addEventListener("pointerdown", onPointerDown);
+  dialog.addEventListener("pointerup", onPointerUp);
+  return () => {
+    dialog.removeEventListener("pointerdown", onPointerDown);
+    dialog.removeEventListener("pointerup", onPointerUp);
+  };
+}
+
+export function VoiceAssistantDrawer() {
+  const { user } = useAuth();
+  const {
+    messages,
+    status,
+    isListening,
+    isThinking,
+    isSpeaking,
+    inputText,
+    setInputText,
+    error,
+    isDrawerOpen,
+    closeDrawer,
+    submitText,
+    toggleListening,
+    stopSpeaking,
+    clearMessages,
+  } = useVoiceAssistantContext();
+
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isDrawerOpen && user) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+      return attachClosedByFallback(dialog);
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [isDrawerOpen, user]);
+
+  useEffect(() => {
+    if (isDrawerOpen) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, isDrawerOpen]);
+
+  if (!user) return null;
+
+  const statusLabel =
+    status === "listening"
+      ? "Listening..."
+      : status === "thinking"
+      ? "Thinking..."
+      : status === "speaking"
+      ? "Speaking..."
+      : "Ready";
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: "any" } as Record<string, string>)}
+      aria-labelledby={titleId}
+      onClose={() => {
+        if (dialogRef.current) {
+          dialogRef.current.returnValue = "";
+        }
+        closeDrawer();
+      }}
+      className="vault-modal m-0 ml-auto h-dvh max-h-dvh w-full max-w-md border-l border-[#17211f]/10 bg-[#f7f2ea] p-0 text-[#17211f] shadow-2xl open:flex open:flex-col backdrop:bg-black/35 backdrop:backdrop-blur-xs"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 border-b border-[#17211f]/10 px-5 py-4 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#00A19B] text-white shadow-[0_8px_18px_rgba(0,161,155,0.28)] ${
+              isListening ? "animate-pulse" : ""
+            }`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z" />
+              <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <h1 id={titleId} className="text-base font-bold tracking-tight text-[#17211f] truncate">
+              Tony Assistant
+            </h1>
+            <p className="text-[11px] font-semibold text-[#00A19B]">{statusLabel}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={clearMessages}
+              className="rounded-full border border-[#17211f]/10 bg-white/70 px-2.5 py-1 text-[11px] font-bold text-[#17211f]/65 hover:bg-white hover:text-[#17211f] transition-colors cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Close assistant"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#17211f]/5 text-[#17211f]/70 hover:bg-[#17211f]/10 hover:text-[#17211f] transition-colors cursor-pointer"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 min-h-0">
+        {messages.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center text-center gap-3 opacity-65">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#00A19B]/10 text-[#00A19B]">
+              <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z" />
+                <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5" />
+              </svg>
+            </div>
+            <p className="text-sm font-medium text-[#17211f]/75 max-w-[260px]">
+              I&apos;m listening. Ask me to read today&apos;s schedule, create, reschedule, delete, or find an event.
+            </p>
+          </div>
+        ) : (
+          messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+            >
+              <div
+                className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
+                  msg.role === "user"
+                    ? "bg-[#00A19B] text-white rounded-br-none"
+                    : "bg-white border border-[#17211f]/10 text-[#17211f] rounded-bl-none"
+                }`}
+              >
+                {msg.text}
+              </div>
+            </div>
+          ))
+        )}
+
+        {isThinking && (
+          <div className="flex justify-start">
+            <div className="flex h-10 items-center gap-1 rounded-2xl rounded-bl-none border border-[#17211f]/10 bg-white px-4 shadow-xs">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#17211f]/50 animate-bounce" style={{ animationDelay: "-0.3s" }} />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#17211f]/50 animate-bounce" style={{ animationDelay: "-0.15s" }} />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#17211f]/50 animate-bounce" />
+            </div>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Error banner */}
+      {error && (
+        <div className="mx-5 mb-2 rounded-xl border border-[#D56B68]/30 bg-[#D56B68]/10 px-3.5 py-2 text-xs font-semibold text-[#a74542]">
+          {error}
+        </div>
+      )}
+
+      {/* Footer Controls */}
+      <div className="border-t border-[#17211f]/10 bg-[#f7f2ea] px-5 py-4 shrink-0 space-y-2">
+        {isSpeaking && (
+          <button
+            type="button"
+            onClick={stopSpeaking}
+            className="w-full rounded-full border border-[#D56B68]/30 bg-[#D56B68]/10 py-1.5 text-xs font-bold text-[#D56B68] hover:bg-[#D56B68] hover:text-white transition-colors cursor-pointer"
+          >
+            Stop speaking
+          </button>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitText();
+          }}
+          className="flex items-center gap-2"
+        >
+          <input
+            ref={inputRef}
+            autoFocus
+            type="text"
+            placeholder="Message Assistant..."
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            className="flex-1 min-w-0 rounded-full border border-[#17211f]/15 bg-white/85 px-4 py-2.5 text-sm font-medium text-[#17211f] focus:border-[#00A19B] focus:outline-none placeholder:text-[#17211f]/40"
+          />
+          <button
+            type="button"
+            onClick={toggleListening}
+            aria-label={isListening ? "Stop listening" : "Start voice command"}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-xs transition-all cursor-pointer ${
+              isListening
+                ? "bg-[#00A19B] text-white animate-pulse shadow-[0_0_20px_rgba(0,161,155,0.55)]"
+                : "bg-white border border-[#17211f]/15 text-[#00A19B] hover:bg-[#00A19B]/10 hover:border-[#00A19B]/35"
+            }`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z" />
+              <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    </dialog>
+  );
+}
