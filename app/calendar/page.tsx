@@ -606,7 +606,8 @@ export default function Home() {
   const [isListening, setIsListening] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognitionRef = useRef<any>(null);
-  const isClarifyingRef = useRef(false);
+  const processVoiceCommandRef = useRef<(transcript: string) => Promise<void>>(async () => {});
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   type ChatMessage = { role: "user" | "system", text: string, timestamp: Date };
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -1138,10 +1139,21 @@ export default function Home() {
 
   const systemReply = (text: string, expectReply = false) => {
     setChatMessages(prev => [...prev, { role: "system", text, timestamp: new Date() }]);
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    // Clear previous utterance handlers before cancelling so it cannot restart recognition unexpectedly
+    if (activeUtteranceRef.current) {
+      activeUtteranceRef.current.onend = null;
+      activeUtteranceRef.current.onerror = null;
+      activeUtteranceRef.current = null;
+    }
+    window.speechSynthesis.cancel();
+
     const utterance = new SpeechSynthesisUtterance(text);
+    activeUtteranceRef.current = utterance;
     if (expectReply) {
-      isClarifyingRef.current = true;
       utterance.onend = () => {
+        activeUtteranceRef.current = null;
         if (recognitionRef.current) {
           try {
             recognitionRef.current.start();
@@ -1150,6 +1162,10 @@ export default function Home() {
           }
         }
       };
+    } else {
+      utterance.onend = () => {
+        activeUtteranceRef.current = null;
+      };
     }
     window.speechSynthesis.speak(utterance);
   };
@@ -1157,21 +1173,51 @@ export default function Home() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pendingContextRef = useRef<{ intent: string; data: any; missing: string } | null>(null);
 
+  const isAffirmative = (text: string) => {
+    const lower = text.toLowerCase();
+    if (/\b(no|nope|cancel|stop|never\s*mind|don'?t|not)\b/i.test(lower)) return false;
+    return /\b(yes|yeah|sure|yep|confirm|go ahead|ok|okay)\b/i.test(lower);
+  };
+
+  const isCancelCommand = (text: string) =>
+    /^\s*(cancel|stop|never\s*mind|forget it|abort|exit|quit)\b/i.test(text);
+
+  const findMatchingEvents = (query: string) => {
+    const allEvents = Object.values(eventsByDate).flat();
+    const lowerName = query.trim().toLowerCase();
+    const singularName =
+      lowerName.length > 3 && lowerName.endsWith("s") && !lowerName.endsWith("ss")
+        ? lowerName.slice(0, -1)
+        : lowerName;
+    return allEvents.filter((e) => {
+      const titleLower = e.title.toLowerCase();
+      return titleLower.includes(lowerName) || titleLower.includes(singularName);
+    });
+  };
+
   const processVoiceCommand = async (transcript: string) => {
-    isClarifyingRef.current = false;
-    
     if (pendingContextRef.current) {
       const ctx = pendingContextRef.current;
 
+      if (isCancelCommand(transcript)) {
+        pendingContextRef.current = null;
+        systemReply("Cancelled.");
+        return;
+      }
+
       if (ctx.intent === "confirm_delete_all_today") {
-        const lower = transcript.toLowerCase();
-        if (lower.includes("yes") || lower.includes("yeah") || lower.includes("sure") || lower.includes("yep")) {
+        if (isAffirmative(transcript)) {
+          if (!user?.id) {
+            systemReply("Please sign in to delete events.");
+            pendingContextRef.current = null;
+            return;
+          }
           const tKey = dateKey(today);
           const { error } = await supabase
             .from("events")
             .delete()
             .eq("event_date", tKey)
-            .eq("user_id", user?.id);
+            .eq("user_id", user.id);
 
           if (error) {
              systemReply("Failed to delete events.");
@@ -1194,10 +1240,9 @@ export default function Home() {
       }
 
       if (ctx.intent === "confirm_delete") {
-        const lower = transcript.toLowerCase();
-        if (lower.includes("yes") || lower.includes("yeah") || lower.includes("sure") || lower.includes("yep")) {
-          deleteEvent(ctx.data.eventId, ctx.data.eventDate);
-          systemReply("Event deleted successfully.");
+        if (isAffirmative(transcript)) {
+          const deleted = await deleteEvent(ctx.data.eventId, ctx.data.eventDate);
+          systemReply(deleted ? "Event deleted successfully." : "Sorry, I could not delete that event.");
         } else {
           systemReply("Deletion cancelled.");
         }
@@ -1207,45 +1252,53 @@ export default function Home() {
 
       if (ctx.missing === "disambiguate_date") {
         const parsed = chrono.parse(transcript);
-        if (parsed.length > 0) {
-          const d = dateKey(parsed[0].start.date());
-          const allEvents = Object.values(eventsByDate).flat();
-          const matches = allEvents.filter(e => 
-            (e.title.toLowerCase().includes(ctx.data.event_name.toLowerCase())) && 
-            e.date === d
-          );
-          if (matches.length === 1) {
-            const target = matches[0];
-            pendingContextRef.current = null;
-            if (ctx.intent === "disambiguate_delete") {
-              await handleIntent("delete_event", { ...ctx.data, targetId: target.id, targetDate: target.date, forceTarget: true });
-            } else {
-              await handleIntent("reschedule_event", { ...ctx.data, targetId: target.id, targetDate: target.date, forceTarget: true });
-            }
-            return;
-          } else {
-            systemReply(`I couldn't find a unique event named "${ctx.data.event_name}" on that date.`);
-            pendingContextRef.current = null;
-            return;
-          }
+        if (parsed.length === 0) {
+          systemReply("I didn't catch the date. Please say a date like tomorrow or 25 December, or say cancel.", true);
+          return;
         }
+        const d = dateKey(parsed[0].start.date());
+        const matches = findMatchingEvents(ctx.data.event_name || "").filter(
+          (e) => e.date === d
+        );
+        if (matches.length === 1) {
+          const target = matches[0];
+          pendingContextRef.current = null;
+          if (ctx.intent === "disambiguate_delete") {
+            await handleIntent("delete_event", { ...ctx.data, targetId: target.id, targetDate: target.date, forceTarget: true });
+          } else {
+            await handleIntent("reschedule_event", { ...ctx.data, targetId: target.id, targetDate: target.date, forceTarget: true });
+          }
+          return;
+        }
+        if (matches.length > 1) {
+          systemReply(`I still found ${matches.length} events matching "${ctx.data.event_name}" on that date. Please delete or reschedule it directly on the calendar.`);
+        } else {
+          systemReply(`I couldn't find an event named "${ctx.data.event_name}" on that date.`);
+        }
+        pendingContextRef.current = null;
+        return;
       }
       if (ctx.missing === "event_name") {
-        ctx.data.event_name = transcript;
+        ctx.data.event_name = transcript.trim();
       } else if (ctx.missing === "date") {
-        ctx.data.date = transcript;
+        ctx.data.date = transcript.trim();
       } else if (ctx.missing === "time") {
-        ctx.data.time = transcript;
+        ctx.data.time = transcript.trim();
       }
       pendingContextRef.current = null;
       await handleIntent(ctx.intent, ctx.data);
       return;
     }
 
+    if (isCancelCommand(transcript)) {
+      systemReply("Okay, nothing to cancel.");
+      return;
+    }
+
     setIsChatLoading(true);
 
     try {
-      const textLower = transcript.toLowerCase().replace("'", "");
+      const textLower = transcript.toLowerCase().replace(/'/g, "");
 
       const readPhrases = ["roll out", "list all", "what are my", "what is my", "whats my", "read my", "show my", "show all", "show me"];
       if (readPhrases.some(phrase => textLower.includes(phrase)) && textLower.includes("today")) {
@@ -1296,22 +1349,23 @@ export default function Home() {
         
         const keywords = [
           "create", "schedule", "add", "delete", "remove", "cancel", "reschedule", "move", "shift", "find", "search", "show",
-          "an event", "the event", "event", "events", "called", "named", "all", "my"
+          "an event", "the event", "event", "events", "called", "named", "all", "my", "me"
         ];
-        // Only strip these if they are likely separators at the beginning or end
-        const separators = ["for", "to", "on", "at", "from", "is", "are", "a", "an", "the"];
-        
+        // Only strip leading/trailing separators (loop until stable)
         let eventName = remainingText;
         keywords.forEach(kw => {
           const regex = new RegExp(`\\b${kw}\\b`, "gi");
           eventName = eventName.replace(regex, "");
         });
 
-        separators.forEach(sep => {
-          const startRegex = new RegExp(`^\\s*${sep}\\b`, "gi");
-          const endRegex = new RegExp(`\\b${sep}\\s*$`, "gi");
-          eventName = eventName.replace(startRegex, "").replace(endRegex, "");
-        });
+        let prevName = "";
+        while (eventName !== prevName) {
+          prevName = eventName;
+          eventName = eventName
+            .trim()
+            .replace(/^(?:for|to|on|at|from|is|are|a|an|the)\b\s*/i, "")
+            .replace(/\s*\b(?:for|to|on|at|from|is|are|a|an|the)$/i, "");
+        }
         
         data.event_name = eventName.trim().replace(/\s+/g, ' ');
         if (data.event_name.length < 2) data.event_name = "";
@@ -1342,6 +1396,10 @@ export default function Home() {
     try {
 
       if (intent === "create_event") {
+        if (!user?.id) {
+          systemReply("Please sign in to create events.");
+          return;
+        }
         if (!data.event_name) {
           pendingContextRef.current = { intent, data, missing: "event_name" };
           systemReply("What is the name of the event?", true);
@@ -1372,7 +1430,7 @@ export default function Home() {
           event_date: dKey,
           event_time: tStr,
           additional_info: data.additional_info || "",
-          user_id: user?.id,
+          user_id: user.id,
         };
 
         const { data: inserted, error } = await supabase
@@ -1395,30 +1453,32 @@ export default function Home() {
         systemReply(`Created event ${data.event_name}.`);
 
       } else if (intent === "delete_event") {
-        if (!data.event_name) {
-          pendingContextRef.current = { intent, data, missing: "event_name" };
-          systemReply("Which event do you want to delete?", true);
+        let toDelete: CalendarEvent | undefined;
+        if (data.forceTarget && data.targetId) {
+          toDelete = Object.values(eventsByDate).flat().find(e => e.id === data.targetId);
+        } else {
+          if (!data.event_name) {
+            pendingContextRef.current = { intent, data, missing: "event_name" };
+            systemReply("Which event do you want to delete?", true);
+            return;
+          }
+          const matches = findMatchingEvents(data.event_name);
+
+          if (matches.length === 0) {
+            systemReply(`I couldn't find an event named ${data.event_name}.`);
+            return;
+          } else if (matches.length > 1) {
+            pendingContextRef.current = { intent: "disambiguate_delete", data, missing: "disambiguate_date" };
+            systemReply(`I found multiple events named "${data.event_name}". When is the one you want to delete happening?`, true);
+            return;
+          }
+          toDelete = matches[0];
+        }
+
+        if (!toDelete) {
+          systemReply("I couldn't find that event anymore.");
           return;
         }
-        const allEvents = Object.values(eventsByDate).flat();
-        const lowerName = data.event_name.toLowerCase();
-        const singularName = lowerName.endsWith('s') ? lowerName.slice(0, -1) : lowerName;
-        const matches = allEvents.filter(e => {
-          const titleLower = e.title.toLowerCase();
-          return titleLower.includes(lowerName) || titleLower.includes(singularName);
-        });
-
-        if (matches.length === 0) {
-          systemReply(`I couldn't find an event named ${data.event_name}.`);
-          return;
-        } else if (matches.length > 1) {
-          pendingContextRef.current = { intent: "disambiguate_delete", data, missing: "disambiguate_date" };
-          systemReply(`I found multiple events named "${data.event_name}". When is the one you want to delete happening?`, true);
-          return;
-        }
-
-        const toDelete = data.forceTarget ? Object.values(eventsByDate).flat().find(e => e.id === data.targetId) : matches[0];
-        if (!toDelete) return;
         
         pendingContextRef.current = { intent: "confirm_delete", data: { eventId: toDelete.id, eventDate: toDelete.date }, missing: "" };
         const parsedToDate = parseDateKey(toDelete.date);
@@ -1431,37 +1491,49 @@ export default function Home() {
         systemReply(`Are you sure you want to remove "${toDelete.title}" scheduled on ${dayStr} ${monthStr}${timeStr}?`, true);
 
       } else if (intent === "reschedule_event") {
-        if (!data.event_name) {
-          pendingContextRef.current = { intent, data, missing: "event_name" };
-          systemReply("Which event do you want to reschedule?", true);
+        if (!user?.id) {
+          systemReply("Please sign in to reschedule events.");
           return;
         }
         if (!data.date && !data.time) {
+          if (!data.event_name && !data.forceTarget) {
+            pendingContextRef.current = { intent, data, missing: "event_name" };
+            systemReply("Which event do you want to reschedule?", true);
+            return;
+          }
           pendingContextRef.current = { intent, data, missing: "date" };
           systemReply("To what date or time should I reschedule it?", true);
           return;
         }
 
-        const allEvents = Object.values(eventsByDate).flat();
-        const lowerName = data.event_name.toLowerCase();
-        const singularName = lowerName.endsWith('s') ? lowerName.slice(0, -1) : lowerName;
-        const matches = allEvents.filter(e => {
-          const titleLower = e.title.toLowerCase();
-          return titleLower.includes(lowerName) || titleLower.includes(singularName);
-        });
+        let toReschedule: CalendarEvent | undefined;
+        if (data.forceTarget && data.targetId) {
+          toReschedule = Object.values(eventsByDate).flat().find(e => e.id === data.targetId);
+        } else {
+          if (!data.event_name) {
+            pendingContextRef.current = { intent, data, missing: "event_name" };
+            systemReply("Which event do you want to reschedule?", true);
+            return;
+          }
+          const matches = findMatchingEvents(data.event_name);
 
-        if (matches.length === 0) {
-          systemReply(`I couldn't find an event named ${data.event_name}.`);
-          return;
-        } else if (matches.length > 1) {
-          pendingContextRef.current = { intent: "disambiguate_reschedule", data, missing: "disambiguate_date" };
-          systemReply(`I found multiple events named "${data.event_name}". When is the one you want to reschedule happening?`, true);
+          if (matches.length === 0) {
+            systemReply(`I couldn't find an event named ${data.event_name}.`);
+            return;
+          } else if (matches.length > 1) {
+            pendingContextRef.current = { intent: "disambiguate_reschedule", data, missing: "disambiguate_date" };
+            systemReply(`I found multiple events named "${data.event_name}". When is the one you want to reschedule happening?`, true);
+            return;
+          }
+          toReschedule = matches[0];
+        }
+
+        if (!toReschedule) {
+          systemReply("I couldn't find that event anymore.");
           return;
         }
 
-        const toReschedule = data.forceTarget ? Object.values(eventsByDate).flat().find(e => e.id === data.targetId) : matches[0];
-        if (!toReschedule) return;
-        const parsedDateStr = (data.date || "") + " " + (data.time || "");
+        const parsedDateStr = [data.date, data.time].filter(Boolean).join(" ");
         const parsedResults = chrono.parse(parsedDateStr);
         const parsedResult = parsedResults[0];
 
@@ -1472,22 +1544,32 @@ export default function Home() {
         }
         
         const parsedDate = parsedResult.start.date();
-        const newDKey = dateKey(parsedDate);
+        const hasDate =
+          parsedResult.start.isCertain("day") ||
+          parsedResult.start.isCertain("weekday") ||
+          parsedResult.start.isCertain("month") ||
+          parsedResult.start.isCertain("year") ||
+          /\b(today|tomorrow|tonight|next\s+\w+|yesterday)\b/i.test(parsedDateStr);
         const hasTime = parsedResult.start.isCertain('hour');
-        const newTStr = hasTime ? parsedDate.getHours().toString().padStart(2, '0') + ":" + parsedDate.getMinutes().toString().padStart(2, '0') : null;
+
+        const newDKey = hasDate ? dateKey(parsedDate) : toReschedule.date;
+        const newTStr = hasTime
+          ? parsedDate.getHours().toString().padStart(2, '0') + ":" + parsedDate.getMinutes().toString().padStart(2, '0')
+          : (toReschedule.time || null);
 
         const payload = {
           event_name: toReschedule.title,
           event_date: newDKey,
-          event_time: newTStr || null,
+          event_time: newTStr,
           additional_info: toReschedule.additionalInformation || "",
-          user_id: user?.id,
+          user_id: user.id,
         };
 
         const { data: updated, error } = await supabase
           .from("events")
           .update(payload)
           .eq("event_id", toReschedule.id)
+          .eq("user_id", user.id)
           .select("event_id,event_name,event_date,event_time,additional_info")
           .single();
 
@@ -1510,7 +1592,6 @@ export default function Home() {
            const queryTerm = data.event_name || data.additional_info || data.date;
            setSearchQuery(queryTerm);
            systemReply(`Here are the events matching ${queryTerm}.`);
-           setTimeout(() => setIsChatOpen(false), 2000);
         } else {
            pendingContextRef.current = { intent, data, missing: "event_name" };
            systemReply("What kind of events are you looking for?", true);
@@ -1541,6 +1622,10 @@ export default function Home() {
   };
 
   useEffect(() => {
+    processVoiceCommandRef.current = processVoiceCommand;
+  });
+
+  useEffect(() => {
     if (chatEndRef.current) {
       chatEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
@@ -1561,7 +1646,7 @@ export default function Home() {
         setIsListening(false);
         const transcript = event.results[0][0].transcript;
         setChatMessages(prev => [...prev, { role: "user", text: transcript, timestamp: new Date() }]);
-        await processVoiceCommand(transcript);
+        await processVoiceCommandRef.current(transcript);
       };
       recognition.onerror = () => setIsListening(false);
       recognition.onend = () => {
@@ -1569,8 +1654,16 @@ export default function Home() {
       };
 
       recognitionRef.current = recognition;
+      return () => {
+        recognition.onstart = null;
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        try { recognition.abort(); } catch {}
+        recognitionRef.current = null;
+      };
     }
-  }, [eventsByDate]);
+  }, []);
 
   const toggleListen = () => {
     if (!recognitionRef.current) {
@@ -1633,16 +1726,17 @@ export default function Home() {
     setFormMode(null);
   }
 
-  async function deleteEvent(eventId: string | number, eventDate: string) {
+  async function deleteEvent(eventId: string | number, eventDate: string): Promise<boolean> {
+    if (!user?.id) return false;
     const { error } = await supabase
       .from("events")
       .delete()
       .eq("event_id", eventId)
-      .eq("user_id", user?.id);
+      .eq("user_id", user.id);
 
     if (error) {
       console.error("Could not delete event:", error.message);
-      return;
+      return false;
     }
 
     setEventsByDate((current) => ({
@@ -1656,6 +1750,7 @@ export default function Home() {
       setSelectedEventId(null);
       setIsDetailOpen(false);
     }
+    return true;
   }
 
   async function updateEventDate(eventId: string | number, oldDate: string, newDate: string) {
