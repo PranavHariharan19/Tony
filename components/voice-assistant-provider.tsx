@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -194,6 +195,28 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     () => setIsDrawerOpen((prev) => !prev),
     []
   );
+
+  // Global keyboard shortcut: Alt+V or Cmd/Ctrl+K toggles the Assistant drawer
+  useEffect(() => {
+    if (!user) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
+
+      const key = event.key.toLowerCase();
+      const isAltV =
+        event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && key === "v";
+      const isModK =
+        (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === "k";
+
+      if (isAltV || isModK) {
+        event.preventDefault();
+        setIsDrawerOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [user]);
 
   return (
     <VoiceAssistantContext.Provider

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { useVoiceAssistantContext } from "@/components/voice-assistant-provider";
 
 interface AppSidebarProps {
   /** Optional local handlers provided by the Calendar page for instant toggling */
@@ -25,6 +26,7 @@ export function AppSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const { signOut } = useAuth();
+  const { isDrawerOpen, isListening, openDrawer } = useVoiceAssistantContext();
 
   const isCalendarRoute = pathname === "/calendar";
   const isVaultRoute = pathname.startsWith("/vault");
@@ -177,6 +179,27 @@ export function AppSidebar({
             </svg>
             <span>Sports</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={openDrawer}
+            title="Open Tony Assistant (Alt+V or Ctrl/Cmd+K)"
+            className={navItemClass(isDrawerOpen)}
+          >
+            <span className="relative flex items-center justify-center shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z" />
+                <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5" />
+              </svg>
+              {isListening && (
+                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-red-500 animate-ping" />
+              )}
+            </span>
+            <span>Assistant</span>
+            <kbd className="hidden xl:inline-flex ml-auto rounded bg-[#17211f]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#17211f]/60">
+              Alt+V
+            </kbd>
+          </button>
         </nav>
 
         {/* Bottom Utility Control */}

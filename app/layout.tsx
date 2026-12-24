@@ -3,6 +3,8 @@ import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 import LiveScoreWidget from "@/components/live-score-widget";
 import KeyboardNavigation from "@/components/keyboard-navigation";
+import { VoiceAssistantProvider } from "@/components/voice-assistant-provider";
+import { VoiceAssistantDrawer } from "@/components/voice-assistant-drawer";
 
 export const metadata: Metadata = {
   title: "Tony",
@@ -38,9 +40,12 @@ export default function RootLayout({
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
         <AuthProvider>
-          <KeyboardNavigation />
-          {children}
-          <LiveScoreWidget />
+          <VoiceAssistantProvider>
+            <KeyboardNavigation />
+            {children}
+            <VoiceAssistantDrawer />
+            <LiveScoreWidget />
+          </VoiceAssistantProvider>
         </AuthProvider>
       </body>
     </html>

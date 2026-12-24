@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import * as chrono from "chrono-node";
 import { useAuth } from "@/lib/auth-context";
+import { useVoiceAssistantContext } from "@/components/voice-assistant-provider";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -603,17 +604,19 @@ export default function Home() {
     };
   }, [popupState]);
 
-  const [isListening, setIsListening] = useState(false);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const recognitionRef = useRef<any>(null);
+  const {
+    messages: chatMessages,
+    isListening,
+    isThinking: isChatLoading,
+    inputText: chatInputText,
+    setInputText: setChatInputText,
+    submitText,
+    toggleListening,
+    reply: systemReply,
+    registerHandler,
+  } = useVoiceAssistantContext();
   const processVoiceCommandRef = useRef<(transcript: string) => Promise<void>>(async () => {});
-  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-
-  type ChatMessage = { role: "user" | "system", text: string, timestamp: Date };
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [chatInputText, setChatInputText] = useState("");
-  const [isChatLoading, setIsChatLoading] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
 
@@ -1137,39 +1140,6 @@ export default function Home() {
 
 
 
-  const systemReply = (text: string, expectReply = false) => {
-    setChatMessages(prev => [...prev, { role: "system", text, timestamp: new Date() }]);
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-
-    // Clear previous utterance handlers before cancelling so it cannot restart recognition unexpectedly
-    if (activeUtteranceRef.current) {
-      activeUtteranceRef.current.onend = null;
-      activeUtteranceRef.current.onerror = null;
-      activeUtteranceRef.current = null;
-    }
-    window.speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    activeUtteranceRef.current = utterance;
-    if (expectReply) {
-      utterance.onend = () => {
-        activeUtteranceRef.current = null;
-        if (recognitionRef.current) {
-          try {
-            recognitionRef.current.start();
-          } catch (e) {
-            console.error(e);
-          }
-        }
-      };
-    } else {
-      utterance.onend = () => {
-        activeUtteranceRef.current = null;
-      };
-    }
-    window.speechSynthesis.speak(utterance);
-  };
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pendingContextRef = useRef<{ intent: string; data: any; missing: string } | null>(null);
 
@@ -1295,21 +1265,17 @@ export default function Home() {
       return;
     }
 
-    setIsChatLoading(true);
-
     try {
       const textLower = transcript.toLowerCase().replace(/'/g, "");
 
       const readPhrases = ["roll out", "list all", "what are my", "what is my", "whats my", "read my", "show my", "show all", "show me"];
       if (readPhrases.some(phrase => textLower.includes(phrase)) && textLower.includes("today")) {
-        setIsChatLoading(false);
         await handleIntent("read_todays_events", {});
         return;
       }
 
       const deletePhrases = ["delete all", "remove all", "cancel all", "clear all"];
       if (deletePhrases.some(phrase => textLower.includes(phrase)) && textLower.includes("today")) {
-        setIsChatLoading(false);
         await handleIntent("delete_all_events_today", {});
         return;
       }
@@ -1370,7 +1336,6 @@ export default function Home() {
         data.event_name = eventName.trim().replace(/\s+/g, ' ');
         if (data.event_name.length < 2) data.event_name = "";
 
-        setIsChatLoading(false);
         await handleIntent(intent, data);
         return;
       }
@@ -1382,11 +1347,9 @@ export default function Home() {
       });
       if (!res.ok) throw new Error("Failed to parse intent");
       const llmData = await res.json();
-      setIsChatLoading(false);
       await handleIntent(llmData.intent, llmData);
     } catch (e) {
       console.error(e);
-      setIsChatLoading(false);
       systemReply("Sorry, there was an error processing your command.");
     }
   };
@@ -1632,52 +1595,19 @@ export default function Home() {
   }, [chatMessages]);
 
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = 'en-US';
-
-      recognition.onstart = () => setIsListening(true);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      recognition.onresult = async (event: any) => {
-        setIsListening(false);
-        const transcript = event.results[0][0].transcript;
-        setChatMessages(prev => [...prev, { role: "user", text: transcript, timestamp: new Date() }]);
-        await processVoiceCommandRef.current(transcript);
-      };
-      recognition.onerror = () => setIsListening(false);
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
-      recognitionRef.current = recognition;
-      return () => {
-        recognition.onstart = null;
-        recognition.onresult = null;
-        recognition.onerror = null;
-        recognition.onend = null;
-        try { recognition.abort(); } catch {}
-        recognitionRef.current = null;
-      };
-    }
-  }, []);
+    registerHandler(async (transcript) => {
+      await processVoiceCommandRef.current(transcript);
+    });
+    return () => registerHandler(null);
+  }, [registerHandler]);
 
   const toggleListen = () => {
-    if (!recognitionRef.current) {
-      alert("Speech recognition is not supported in this browser.");
-      return;
-    }
-    if (isListening) {
-      recognitionRef.current.stop();
-    } else {
+    if (!isListening) {
       setFormMode(null);
       setIsDetailOpen(false);
       setIsChatOpen(true);
-      try { recognitionRef.current.start(); } catch (e) { console.error(e) }
     }
+    toggleListening();
   };
 
   function selectDate(date: Date) {
@@ -2160,10 +2090,7 @@ export default function Home() {
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && chatInputText.trim()) {
-            const text = chatInputText.trim();
-            setChatInputText("");
-            setChatMessages(prev => [...prev, { role: "user", text, timestamp: new Date() }]);
-            processVoiceCommand(text);
+            void submitText();
           }
         }}
       />
@@ -2595,8 +2522,8 @@ export default function Home() {
                       <p className="text-sm font-medium">I&apos;m listening.<br/>Ask me to create, delete, reschedule, or find an event.</p>
                     </div>
                   ) : (
-                    chatMessages.map((msg, i) => (
-                      <div key={`${msg.role}-${msg.timestamp.getTime()}-${i}`} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                    chatMessages.map((msg) => (
+                      <div key={msg.id} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                         <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-sm ${msg.role === "user" ? "bg-[#00A19B] text-white rounded-br-none" : "bg-[#f7f2ea] border border-[#17211f]/10 text-[#17211f] rounded-bl-none"}`}>
                           {msg.text}
                         </div>
