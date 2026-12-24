@@ -16,6 +16,7 @@ import {
   useVoiceAssistant,
   type VoiceAssistantStatus,
   type VoiceChatMessage,
+  type VoiceLanguage,
 } from "@/lib/voice/use-voice-assistant";
 
 export type VoiceCommandHandler = (
@@ -26,9 +27,14 @@ export type VoiceCommandHandler = (
 interface VoiceAssistantContextValue {
   messages: VoiceChatMessage[];
   status: VoiceAssistantStatus;
+  interimTranscript: string;
   isListening: boolean;
   isThinking: boolean;
   isSpeaking: boolean;
+  isMuted: boolean;
+  toggleMute: () => void;
+  language: VoiceLanguage;
+  setLanguage: (lang: VoiceLanguage) => void;
   inputText: string;
   setInputText: (value: string) => void;
   error: string | null;
@@ -223,9 +229,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       value={{
         messages: voice.messages,
         status: voice.status,
+        interimTranscript: voice.interimTranscript,
         isListening: voice.isListening,
         isThinking: voice.isThinking,
         isSpeaking: voice.isSpeaking,
+        isMuted: voice.isMuted,
+        toggleMute: voice.toggleMute,
+        language: voice.language,
+        setLanguage: voice.setLanguage,
         inputText: voice.inputText,
         setInputText: voice.setInputText,
         error: voice.error,

@@ -606,12 +606,18 @@ export default function Home() {
 
   const {
     messages: chatMessages,
+    status: voiceStatus,
+    interimTranscript,
     isListening,
     isThinking: isChatLoading,
+    isSpeaking,
+    isMuted,
+    toggleMute,
     inputText: chatInputText,
     setInputText: setChatInputText,
     submitText,
     toggleListening,
+    stopSpeaking,
     reply: systemReply,
     registerHandler,
   } = useVoiceAssistantContext();
@@ -2507,10 +2513,39 @@ export default function Home() {
             ) : isChatOpen ? (
               <section className="side-panel flex flex-col h-full animate-rise">
                 <div className="flex items-center justify-between border-b border-[#17211f]/10 pb-4 mb-4 shrink-0">
-                  <p className="text-sm font-semibold text-[#00A19B]">Chat Assistant</p>
-                  <button onClick={() => setIsChatOpen(false)} className="text-[#17211f]/40 hover:text-[#17211f] transition-colors cursor-pointer" aria-label="Close Chat">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/></svg>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold text-[#00A19B]">Chat Assistant</p>
+                    <span className="rounded-full bg-[#00A19B]/10 px-2 py-0.5 text-[10px] font-bold text-[#00A19B] capitalize">
+                      {voiceStatus === "idle" ? "Ready" : `${voiceStatus}…`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {isSpeaking && (
+                      <button
+                        type="button"
+                        onClick={stopSpeaking}
+                        className="rounded-full border border-[#D56B68]/30 bg-[#D56B68]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#D56B68] hover:bg-[#D56B68] hover:text-white transition-colors cursor-pointer"
+                      >
+                        Stop
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={toggleMute}
+                      aria-label={isMuted ? "Unmute voice replies" : "Mute voice replies"}
+                      title={isMuted ? "Unmute voice replies" : "Mute voice replies"}
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                        isMuted
+                          ? "border-[#D56B68]/30 bg-[#D56B68]/10 text-[#D56B68]"
+                          : "border-[#17211f]/10 bg-white/70 text-[#17211f]/65 hover:text-[#17211f]"
+                      }`}
+                    >
+                      {isMuted ? "Muted" : "Voice"}
+                    </button>
+                    <button onClick={() => setIsChatOpen(false)} className="text-[#17211f]/40 hover:text-[#17211f] transition-colors cursor-pointer" aria-label="Close Chat">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/></svg>
+                    </button>
+                  </div>
                 </div>
                 <div className="flex-1 overflow-y-auto space-y-4 pr-2 min-h-0">
                   {chatMessages.length === 0 ? (
@@ -2529,6 +2564,13 @@ export default function Home() {
                         </div>
                       </div>
                     ))
+                  )}
+                  {isListening && interimTranscript && (
+                    <div className="flex justify-end" aria-live="polite">
+                      <div className="max-w-[85%] rounded-2xl border border-dashed border-[#00A19B]/50 bg-[#00A19B]/10 px-4 py-2 text-sm italic text-[#17211f]/80 rounded-br-none">
+                        {interimTranscript}
+                      </div>
+                    </div>
                   )}
                   {isChatLoading && (
                     <div className="flex justify-start">

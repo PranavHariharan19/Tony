@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export type VoiceChatMessage = {
   id: string;
@@ -10,12 +10,45 @@ export type VoiceChatMessage = {
 };
 
 export type VoiceAssistantStatus = "idle" | "listening" | "thinking" | "speaking";
+export type VoiceLanguage = "en-IN" | "en-US";
 
 export interface UseVoiceAssistantOptions {
   onCommand: (
     transcript: string,
     reply: (text: string, expectReply?: boolean) => void
   ) => Promise<void>;
+}
+
+const MUTED_KEY = "tony.voice.muted";
+const LANG_KEY = "tony.voice.lang";
+const PREF_EVENT = "tony-voice-pref-change";
+
+function subscribePrefs(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(PREF_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(PREF_EVENT, handler);
+  };
+}
+
+function readMutedSnapshot(): boolean {
+  try {
+    return window.localStorage.getItem(MUTED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function readLangSnapshot(): VoiceLanguage {
+  try {
+    const val = window.localStorage.getItem(LANG_KEY);
+    return val === "en-US" ? "en-US" : "en-IN";
+  } catch {
+    return "en-IN";
+  }
 }
 
 interface SpeechRecognitionAlternativeLike {
@@ -72,18 +105,68 @@ export function createVoiceMessage(
 export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
   const [messages, setMessages] = useState<VoiceChatMessage[]>([]);
   const [status, setStatus] = useState<VoiceAssistantStatus>("idle");
+  const [interimTranscript, setInterimTranscript] = useState("");
   const [inputText, setInputText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const isMuted = useSyncExternalStore(subscribePrefs, readMutedSnapshot, () => false);
+  const language = useSyncExternalStore(subscribePrefs, readLangSnapshot, () => "en-IN" as VoiceLanguage);
+
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const expectReplyTimerRef = useRef<number | null>(null);
   const onCommandRef = useRef(onCommand);
+  const isMutedRef = useRef(isMuted);
+  const languageRef = useRef(language);
 
   useEffect(() => {
     onCommandRef.current = onCommand;
   }, [onCommand]);
 
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+
+  useEffect(() => {
+    languageRef.current = language;
+    if (recognitionRef.current) {
+      recognitionRef.current.lang = language;
+    }
+  }, [language]);
+
+  const toggleMute = useCallback(() => {
+    const next = !isMutedRef.current;
+    try {
+      window.localStorage.setItem(MUTED_KEY, String(next));
+      window.dispatchEvent(new Event(PREF_EVENT));
+    } catch {}
+    if (next && typeof window !== "undefined" && "speechSynthesis" in window) {
+      if (activeUtteranceRef.current) {
+        activeUtteranceRef.current.onend = null;
+        activeUtteranceRef.current.onerror = null;
+        activeUtteranceRef.current = null;
+      }
+      window.speechSynthesis.cancel();
+      setStatus((curr) => (curr === "speaking" ? "idle" : curr));
+    }
+  }, []);
+
+  const setLanguage = useCallback((next: VoiceLanguage) => {
+    try {
+      window.localStorage.setItem(LANG_KEY, next);
+      window.dispatchEvent(new Event(PREF_EVENT));
+    } catch {}
+  }, []);
+
+  const clearExpectReplyTimer = useCallback(() => {
+    if (expectReplyTimerRef.current !== null) {
+      window.clearTimeout(expectReplyTimerRef.current);
+      expectReplyTimerRef.current = null;
+    }
+  }, []);
+
   const stopSpeaking = useCallback(() => {
+    clearExpectReplyTimer();
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     if (activeUtteranceRef.current) {
       activeUtteranceRef.current.onend = null;
@@ -92,7 +175,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
     }
     window.speechSynthesis.cancel();
     setStatus((curr) => (curr === "speaking" ? "idle" : curr));
-  }, []);
+  }, [clearExpectReplyTimer]);
 
   const stopListening = useCallback(() => {
     const rec = recognitionRef.current;
@@ -101,6 +184,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
         rec.stop();
       } catch {}
     }
+    setInterimTranscript("");
     setStatus((curr) => (curr === "listening" ? "idle" : curr));
   }, []);
 
@@ -111,7 +195,9 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
       return false;
     }
     setError(null);
+    setInterimTranscript("");
     stopSpeaking();
+    rec.lang = languageRef.current;
     try {
       rec.start();
       return true;
@@ -122,11 +208,20 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
 
   const reply = useCallback(
     (text: string, expectReply = false) => {
+      clearExpectReplyTimer();
       setMessages((prev) => [...prev, createVoiceMessage("system", text)]);
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+
+      if (
+        isMutedRef.current ||
+        typeof window === "undefined" ||
+        !("speechSynthesis" in window)
+      ) {
         setStatus("idle");
         if (expectReply) {
-          startListening();
+          expectReplyTimerRef.current = window.setTimeout(() => {
+            expectReplyTimerRef.current = null;
+            startListening();
+          }, 150);
         }
         return;
       }
@@ -139,6 +234,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
       window.speechSynthesis.cancel();
 
       const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = languageRef.current;
       activeUtteranceRef.current = utterance;
       setStatus("speaking");
 
@@ -156,14 +252,16 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
 
       window.speechSynthesis.speak(utterance);
     },
-    [startListening]
+    [clearExpectReplyTimer, startListening]
   );
 
   const runCommand = useCallback(
     async (transcript: string) => {
       const cleaned = transcript.trim();
       if (!cleaned) return;
+      clearExpectReplyTimer();
       setError(null);
+      setInterimTranscript("");
       setMessages((prev) => [...prev, createVoiceMessage("user", cleaned)]);
       setStatus("thinking");
       try {
@@ -175,7 +273,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
         setStatus((curr) => (curr === "thinking" ? "idle" : curr));
       }
     },
-    [reply]
+    [clearExpectReplyTimer, reply]
   );
 
   const submitText = useCallback(
@@ -203,6 +301,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
 
   const clearMessages = useCallback(() => {
     setMessages([]);
+    setInterimTranscript("");
     setError(null);
   }, []);
 
@@ -212,22 +311,38 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
 
     const recognition = new SpeechRecognition();
     recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.lang = "en-US";
+    recognition.interimResults = true;
+    recognition.lang = languageRef.current;
 
     recognition.onstart = () => {
+      setInterimTranscript("");
       setStatus("listening");
     };
 
     recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript || "";
-      setStatus("idle");
-      if (transcript.trim()) {
-        void runCommand(transcript);
+      let interim = "";
+      let finalText = "";
+      for (let i = 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        const piece = result[0]?.transcript || "";
+        if (result.isFinal) {
+          finalText += piece;
+        } else {
+          interim += piece;
+        }
+      }
+
+      if (finalText.trim()) {
+        setInterimTranscript("");
+        setStatus("idle");
+        void runCommand(finalText);
+      } else {
+        setInterimTranscript(interim.trim());
       }
     };
 
     recognition.onerror = (event) => {
+      setInterimTranscript("");
       setStatus((curr) => (curr === "listening" ? "idle" : curr));
       if (event?.error && event.error !== "no-speech" && event.error !== "aborted") {
         setError(`Microphone error: ${event.error}`);
@@ -235,12 +350,14 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
     };
 
     recognition.onend = () => {
+      setInterimTranscript("");
       setStatus((curr) => (curr === "listening" ? "idle" : curr));
     };
 
     recognitionRef.current = recognition;
 
     return () => {
+      clearExpectReplyTimer();
       recognition.onstart = null;
       recognition.onresult = null;
       recognition.onerror = null;
@@ -255,15 +372,20 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
         activeUtteranceRef.current = null;
       }
     };
-  }, [runCommand]);
+  }, [clearExpectReplyTimer, runCommand]);
 
   return {
     messages,
     setMessages,
     status,
+    interimTranscript,
     isListening: status === "listening",
     isThinking: status === "thinking",
     isSpeaking: status === "speaking",
+    isMuted,
+    toggleMute,
+    language,
+    setLanguage,
     inputText,
     setInputText,
     error,

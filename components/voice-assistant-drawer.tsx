@@ -38,9 +38,14 @@ export function VoiceAssistantDrawer() {
   const {
     messages,
     status,
+    interimTranscript,
     isListening,
     isThinking,
     isSpeaking,
+    isMuted,
+    toggleMute,
+    language,
+    setLanguage,
     inputText,
     setInputText,
     error,
@@ -123,6 +128,42 @@ export function VoiceAssistantDrawer() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <select
+            value={language}
+            onChange={(e) =>
+              setLanguage(e.target.value === "en-US" ? "en-US" : "en-IN")
+            }
+            aria-label="Speech language"
+            className="rounded-full border border-[#17211f]/10 bg-white/75 px-2 py-1 text-[11px] font-bold text-[#17211f]/75 focus:border-[#00A19B] focus:outline-none cursor-pointer"
+          >
+            <option value="en-IN">en-IN</option>
+            <option value="en-US">en-US</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={isMuted ? "Unmute voice replies" : "Mute voice replies"}
+            title={isMuted ? "Unmute voice replies" : "Mute voice replies"}
+            className={`flex h-7 w-7 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+              isMuted
+                ? "border-[#D56B68]/30 bg-[#D56B68]/10 text-[#D56B68]"
+                : "border-[#17211f]/10 bg-white/75 text-[#17211f]/70 hover:bg-white hover:text-[#00A19B]"
+            }`}
+          >
+            {isMuted ? (
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06zm7.137 2.096a.5.5 0 0 1 0 .708L12.207 8l1.647 1.646a.5.5 0 0 1-.708.708L11.5 8.707l-1.646 1.647a.5.5 0 0 1-.708-.708L10.793 8 9.146 6.354a.5.5 0 1 1 .708-.708L11.5 7.293l1.646-1.647a.5.5 0 0 1 .708 0z" />
+              </svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M11.536 14.01A8.47 8.47 0 0 0 14.026 8a8.47 8.47 0 0 0-2.49-6.01l-.708.707A7.48 7.48 0 0 1 13.025 8c0 2.071-.84 3.946-2.197 5.303z" />
+                <path d="M10.121 12.596A6.48 6.48 0 0 0 12.025 8a6.48 6.48 0 0 0-1.904-4.596l-.707.707A5.48 5.48 0 0 1 11.025 8a5.48 5.48 0 0 1-1.61 3.89z" />
+                <path d="M6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06z" />
+              </svg>
+            )}
+          </button>
+
           {messages.length > 0 && (
             <button
               type="button"
@@ -176,6 +217,14 @@ export function VoiceAssistantDrawer() {
               </div>
             </div>
           ))
+        )}
+
+        {isListening && interimTranscript && (
+          <div className="flex justify-end" aria-live="polite">
+            <div className="max-w-[85%] rounded-2xl rounded-br-none border border-dashed border-[#00A19B]/50 bg-[#00A19B]/10 px-4 py-2 text-sm italic text-[#17211f]/80">
+              {interimTranscript}
+            </div>
+          </div>
         )}
 
         {isThinking && (
