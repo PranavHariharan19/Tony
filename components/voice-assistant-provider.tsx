@@ -16,6 +16,7 @@ import {
   useVoiceAssistant,
   type VoiceAssistantStatus,
   type VoiceChatMessage,
+  type VoiceEngine,
   type VoiceLanguage,
 } from "@/lib/voice/use-voice-assistant";
 
@@ -31,6 +32,11 @@ interface VoiceAssistantContextValue {
   isListening: boolean;
   isThinking: boolean;
   isSpeaking: boolean;
+  isRecordingAudio: boolean;
+  isSpeechSupported: boolean;
+  engine: VoiceEngine;
+  setEngine: (engine: VoiceEngine) => void;
+  activeEngine: VoiceEngine;
   isMuted: boolean;
   toggleMute: () => void;
   language: VoiceLanguage;
@@ -233,6 +239,11 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         isListening: voice.isListening,
         isThinking: voice.isThinking,
         isSpeaking: voice.isSpeaking,
+        isRecordingAudio: voice.isRecordingAudio,
+        isSpeechSupported: voice.isSpeechSupported,
+        engine: voice.engine,
+        setEngine: voice.setEngine,
+        activeEngine: voice.activeEngine,
         isMuted: voice.isMuted,
         toggleMute: voice.toggleMute,
         language: voice.language,

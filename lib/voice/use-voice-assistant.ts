@@ -11,6 +11,7 @@ export type VoiceChatMessage = {
 
 export type VoiceAssistantStatus = "idle" | "listening" | "thinking" | "speaking";
 export type VoiceLanguage = "en-IN" | "en-US";
+export type VoiceEngine = "browser" | "gemini";
 
 export interface UseVoiceAssistantOptions {
   onCommand: (
@@ -21,7 +22,9 @@ export interface UseVoiceAssistantOptions {
 
 const MUTED_KEY = "tony.voice.muted";
 const LANG_KEY = "tony.voice.lang";
+const ENGINE_KEY = "tony.voice.engine";
 const PREF_EVENT = "tony-voice-pref-change";
+const MAX_RECORDING_MS = 20_000;
 
 function subscribePrefs(callback: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -49,6 +52,33 @@ function readLangSnapshot(): VoiceLanguage {
   } catch {
     return "en-IN";
   }
+}
+
+function readEngineSnapshot(): VoiceEngine {
+  try {
+    const val = window.localStorage.getItem(ENGINE_KEY);
+    return val === "gemini" ? "gemini" : "browser";
+  } catch {
+    return "browser";
+  }
+}
+
+function readSpeechSupportedSnapshot(): boolean {
+  return getSpeechRecognitionCtor() !== null;
+}
+
+function pickSupportedAudioMimeType(): string {
+  if (typeof MediaRecorder === "undefined") return "audio/webm";
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ];
+  for (const type of candidates) {
+    if (MediaRecorder.isTypeSupported(type)) return type;
+  }
+  return "";
 }
 
 interface SpeechRecognitionAlternativeLike {
@@ -108,16 +138,28 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
   const [interimTranscript, setInterimTranscript] = useState("");
   const [inputText, setInputText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
 
   const isMuted = useSyncExternalStore(subscribePrefs, readMutedSnapshot, () => false);
   const language = useSyncExternalStore(subscribePrefs, readLangSnapshot, () => "en-IN" as VoiceLanguage);
+  const engine = useSyncExternalStore(subscribePrefs, readEngineSnapshot, () => "browser" as VoiceEngine);
+  const isSpeechSupported = useSyncExternalStore(subscribePrefs, readSpeechSupportedSnapshot, () => true);
+
+  const activeEngine: VoiceEngine =
+    !isSpeechSupported || engine === "gemini" ? "gemini" : "browser";
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordStopTimerRef = useRef<number | null>(null);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const expectReplyTimerRef = useRef<number | null>(null);
   const onCommandRef = useRef(onCommand);
   const isMutedRef = useRef(isMuted);
   const languageRef = useRef(language);
+  const activeEngineRef = useRef<VoiceEngine>(activeEngine);
+  const runCommandRef = useRef<(transcript: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
     onCommandRef.current = onCommand;
@@ -126,6 +168,10 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+
+  useEffect(() => {
+    activeEngineRef.current = activeEngine;
+  }, [activeEngine]);
 
   useEffect(() => {
     languageRef.current = language;
@@ -158,6 +204,27 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
     } catch {}
   }, []);
 
+  const setEngine = useCallback((next: VoiceEngine) => {
+    try {
+      window.localStorage.setItem(ENGINE_KEY, next);
+      window.dispatchEvent(new Event(PREF_EVENT));
+    } catch {}
+  }, []);
+
+  const cleanupMediaStream = useCallback(() => {
+    if (recordStopTimerRef.current !== null) {
+      window.clearTimeout(recordStopTimerRef.current);
+      recordStopTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+    setIsRecordingAudio(false);
+  }, []);
+
   const clearExpectReplyTimer = useCallback(() => {
     if (expectReplyTimerRef.current !== null) {
       window.clearTimeout(expectReplyTimerRef.current);
@@ -184,15 +251,137 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
         rec.stop();
       } catch {}
     }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        cleanupMediaStream();
+        setStatus((curr) => (curr === "listening" ? "idle" : curr));
+      }
+      return;
+    }
     setInterimTranscript("");
     setStatus((curr) => (curr === "listening" ? "idle" : curr));
-  }, []);
+  }, [cleanupMediaStream]);
+
+  const startGeminiRecording = useCallback(async () => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setError("Audio recording is not supported in this browser.");
+      return false;
+    }
+
+    setError(null);
+    setInterimTranscript("");
+    stopSpeaking();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const mimeType = pickSupportedAudioMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const chunks = [...audioChunksRef.current];
+        const recordedType = recorder.mimeType || mimeType || "audio/webm";
+        cleanupMediaStream();
+
+        if (chunks.length === 0) {
+          setStatus("idle");
+          return;
+        }
+
+        const blob = new Blob(chunks, { type: recordedType });
+        if (blob.size === 0) {
+          setStatus("idle");
+          return;
+        }
+
+        setStatus("thinking");
+        try {
+          const formData = new FormData();
+          formData.append("audio", blob, "command.webm");
+          formData.append("language", languageRef.current);
+
+          const res = await fetch("/api/assistant/transcribe", {
+            method: "POST",
+            body: formData,
+          });
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(payload?.error || "Failed to transcribe audio.");
+          }
+          const transcript =
+            typeof payload?.transcript === "string"
+              ? payload.transcript.trim()
+              : "";
+          if (!transcript) {
+            setStatus("idle");
+            setError("I couldn't hear a clear command. Try again.");
+            return;
+          }
+          await runCommandRef.current(transcript);
+        } catch (err) {
+          setStatus("idle");
+          setError(
+            err instanceof Error ? err.message : "Audio transcription failed."
+          );
+        }
+      };
+
+      recorder.onerror = () => {
+        cleanupMediaStream();
+        setStatus("idle");
+        setError("Microphone recording error.");
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecordingAudio(true);
+      setStatus("listening");
+
+      recordStopTimerRef.current = window.setTimeout(() => {
+        if (mediaRecorderRef.current?.state === "recording") {
+          mediaRecorderRef.current.stop();
+        }
+      }, MAX_RECORDING_MS);
+
+      return true;
+    } catch (err) {
+      cleanupMediaStream();
+      setStatus("idle");
+      setError(
+        err instanceof Error && /denied|permission/i.test(err.message)
+          ? "Microphone permission denied."
+          : "Could not access the microphone."
+      );
+      return false;
+    }
+  }, [cleanupMediaStream, stopSpeaking]);
 
   const startListening = useCallback(() => {
+    if (activeEngineRef.current === "gemini") {
+      void startGeminiRecording();
+      return true;
+    }
     const rec = recognitionRef.current;
     if (!rec) {
-      setError("Speech recognition is not supported in this browser.");
-      return false;
+      void startGeminiRecording();
+      return true;
     }
     setError(null);
     setInterimTranscript("");
@@ -204,7 +393,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
     } catch {
       return false;
     }
-  }, [stopSpeaking]);
+  }, [startGeminiRecording, stopSpeaking]);
 
   const reply = useCallback(
     (text: string, expectReply = false) => {
@@ -275,6 +464,17 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
     },
     [clearExpectReplyTimer, reply]
   );
+
+  useEffect(() => {
+    runCommandRef.current = runCommand;
+  }, [runCommand]);
+
+  useEffect(() => {
+    return () => {
+      clearExpectReplyTimer();
+      cleanupMediaStream();
+    };
+  }, [cleanupMediaStream, clearExpectReplyTimer]);
 
   const submitText = useCallback(
     async (text?: string) => {
@@ -358,6 +558,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
 
     return () => {
       clearExpectReplyTimer();
+      cleanupMediaStream();
       recognition.onstart = null;
       recognition.onresult = null;
       recognition.onerror = null;
@@ -372,7 +573,7 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
         activeUtteranceRef.current = null;
       }
     };
-  }, [clearExpectReplyTimer, runCommand]);
+  }, [cleanupMediaStream, clearExpectReplyTimer, runCommand]);
 
   return {
     messages,
@@ -382,6 +583,11 @@ export function useVoiceAssistant({ onCommand }: UseVoiceAssistantOptions) {
     isListening: status === "listening",
     isThinking: status === "thinking",
     isSpeaking: status === "speaking",
+    isRecordingAudio,
+    isSpeechSupported,
+    engine,
+    setEngine,
+    activeEngine,
     isMuted,
     toggleMute,
     language,

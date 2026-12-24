@@ -42,6 +42,11 @@ export function VoiceAssistantDrawer() {
     isListening,
     isThinking,
     isSpeaking,
+    isRecordingAudio,
+    isSpeechSupported,
+    engine,
+    setEngine,
+    activeEngine,
     isMuted,
     toggleMute,
     language,
@@ -84,14 +89,15 @@ export function VoiceAssistantDrawer() {
 
   if (!user) return null;
 
-  const statusLabel =
-    status === "listening"
-      ? "Listening..."
-      : status === "thinking"
-      ? "Thinking..."
-      : status === "speaking"
-      ? "Speaking..."
-      : "Ready";
+  const statusLabel = isRecordingAudio
+    ? "Recording clip (tap mic to send)…"
+    : status === "listening"
+    ? "Listening..."
+    : status === "thinking"
+    ? "Thinking..."
+    : status === "speaking"
+    ? "Speaking..."
+    : "Ready";
 
   return (
     <dialog
@@ -128,6 +134,32 @@ export function VoiceAssistantDrawer() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {isSpeechSupported ? (
+            <button
+              type="button"
+              onClick={() => setEngine(engine === "gemini" ? "browser" : "gemini")}
+              title={
+                activeEngine === "gemini"
+                  ? "Using Gemini HD audio transcription (click for fast browser mode)"
+                  : "Using fast browser speech recognition (click for Gemini HD mode)"
+              }
+              className={`rounded-full border px-2 py-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                activeEngine === "gemini"
+                  ? "border-[#00A19B]/40 bg-[#00A19B]/15 text-[#00A19B]"
+                  : "border-[#17211f]/10 bg-white/75 text-[#17211f]/65 hover:text-[#17211f]"
+              }`}
+            >
+              {activeEngine === "gemini" ? "HD" : "Fast"}
+            </button>
+          ) : (
+            <span
+              className="rounded-full border border-[#00A19B]/30 bg-[#00A19B]/10 px-2 py-1 text-[10px] font-bold text-[#00A19B]"
+              title="Using Gemini audio transcription fallback"
+            >
+              HD
+            </span>
+          )}
+
           <select
             value={language}
             onChange={(e) =>
