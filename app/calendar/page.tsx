@@ -1,9 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState, useRef } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import * as chrono from "chrono-node";
 import { useAuth } from "@/lib/auth-context";
 import { useVoiceAssistantContext } from "@/components/voice-assistant-provider";
 import { useRouter } from "next/navigation";
@@ -618,10 +617,13 @@ export default function Home() {
     submitText,
     toggleListening,
     stopSpeaking,
-    reply: systemReply,
-    registerHandler,
+    undoStack,
+    undoById,
+    pendingConfirmation,
+    confirmPending,
+    cancelPending,
+    registerBridge,
   } = useVoiceAssistantContext();
-  const processVoiceCommandRef = useRef<(transcript: string) => Promise<void>>(async () => {});
   const [isChatOpen, setIsChatOpen] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
@@ -1146,453 +1148,68 @@ export default function Home() {
 
 
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pendingContextRef = useRef<{ intent: string; data: any; missing: string } | null>(null);
+  const refreshEvents = useCallback(async () => {
+    if (!user?.id) return;
+    let data: any[] | null = null;
+    let error: any = null;
 
-  const isAffirmative = (text: string) => {
-    const lower = text.toLowerCase();
-    if (/\b(no|nope|cancel|stop|never\s*mind|don'?t|not)\b/i.test(lower)) return false;
-    return /\b(yes|yeah|sure|yep|confirm|go ahead|ok|okay)\b/i.test(lower);
-  };
+    const res = await supabase
+      .from("events")
+      .select("event_id,event_name,event_date,event_time,additional_info,status")
+      .eq("user_id", user.id)
+      .order("event_date", { ascending: true });
 
-  const isCancelCommand = (text: string) =>
-    /^\s*(cancel|stop|never\s*mind|forget it|abort|exit|quit)\b/i.test(text);
+    if (res.error) {
+      const fallbackRes = await supabase
+        .from("events")
+        .select("event_id,event_name,event_date,event_time,additional_info")
+        .eq("user_id", user.id)
+        .order("event_date", { ascending: true });
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    } else {
+      data = res.data;
+      error = res.error;
+    }
 
-  const findMatchingEvents = (query: string) => {
-    const allEvents = Object.values(eventsByDate).flat();
-    const lowerName = query.trim().toLowerCase();
-    const singularName =
-      lowerName.length > 3 && lowerName.endsWith("s") && !lowerName.endsWith("ss")
-        ? lowerName.slice(0, -1)
-        : lowerName;
-    return allEvents.filter((e) => {
-      const titleLower = e.title.toLowerCase();
-      return titleLower.includes(lowerName) || titleLower.includes(singularName);
+    if (error) {
+      console.error("Could not refresh events:", error.message);
+      return;
+    }
+
+    const events = (data ?? []).map((row) => mapEventRow(row as EventRow));
+    const grouped = groupEvents(events);
+    setEventsByDate(grouped);
+    try {
+      localStorage.setItem("cached_calendar_events", JSON.stringify(grouped));
+    } catch {}
+  }, [user?.id]);
+
+  const refreshRoutineTasks = useCallback(async () => {
+    if (!user?.id) return;
+    const todayKey = dateKey(new Date());
+    const { data: dbData, error } = await supabase
+      .from("routine_tasks")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("position", { ascending: true });
+
+    if (error || !dbData) return;
+
+    const mapped: RoutineTask[] = dbData.map((row: any) => {
+      const isCompletedToday = !!row.completed && row.last_completed_date === todayKey;
+      return {
+        id: String(row.id),
+        text: row.text || "",
+        time: row.time || undefined,
+        completed: isCompletedToday,
+        lastCompletedDate: isCompletedToday ? todayKey : undefined,
+        isActive: row.is_active !== false,
+        position: typeof row.position === "number" ? row.position : 0,
+      };
     });
-  };
-
-  const processVoiceCommand = async (transcript: string) => {
-    if (pendingContextRef.current) {
-      const ctx = pendingContextRef.current;
-
-      if (isCancelCommand(transcript)) {
-        pendingContextRef.current = null;
-        systemReply("Cancelled.");
-        return;
-      }
-
-      if (ctx.intent === "confirm_delete_all_today") {
-        if (isAffirmative(transcript)) {
-          if (!user?.id) {
-            systemReply("Please sign in to delete events.");
-            pendingContextRef.current = null;
-            return;
-          }
-          const tKey = dateKey(today);
-          const { error } = await supabase
-            .from("events")
-            .delete()
-            .eq("event_date", tKey)
-            .eq("user_id", user.id);
-
-          if (error) {
-             systemReply("Failed to delete events.");
-          } else {
-             setEventsByDate((current) => ({
-               ...current,
-               [tKey]: []
-             }));
-             if (selectedEventId && todayEvents.find(e => e.id === selectedEventId)) {
-               setSelectedEventId(null);
-               setIsDetailOpen(false);
-             }
-             systemReply("All events for today have been deleted.");
-          }
-        } else {
-          systemReply("Deletion cancelled.");
-        }
-        pendingContextRef.current = null;
-        return;
-      }
-
-      if (ctx.intent === "confirm_delete") {
-        if (isAffirmative(transcript)) {
-          const deleted = await deleteEvent(ctx.data.eventId, ctx.data.eventDate);
-          systemReply(deleted ? "Event deleted successfully." : "Sorry, I could not delete that event.");
-        } else {
-          systemReply("Deletion cancelled.");
-        }
-        pendingContextRef.current = null;
-        return;
-      }
-
-      if (ctx.missing === "disambiguate_date") {
-        const parsed = chrono.parse(transcript);
-        if (parsed.length === 0) {
-          systemReply("I didn't catch the date. Please say a date like tomorrow or 25 December, or say cancel.", true);
-          return;
-        }
-        const d = dateKey(parsed[0].start.date());
-        const matches = findMatchingEvents(ctx.data.event_name || "").filter(
-          (e) => e.date === d
-        );
-        if (matches.length === 1) {
-          const target = matches[0];
-          pendingContextRef.current = null;
-          if (ctx.intent === "disambiguate_delete") {
-            await handleIntent("delete_event", { ...ctx.data, targetId: target.id, targetDate: target.date, forceTarget: true });
-          } else {
-            await handleIntent("reschedule_event", { ...ctx.data, targetId: target.id, targetDate: target.date, forceTarget: true });
-          }
-          return;
-        }
-        if (matches.length > 1) {
-          systemReply(`I still found ${matches.length} events matching "${ctx.data.event_name}" on that date. Please delete or reschedule it directly on the calendar.`);
-        } else {
-          systemReply(`I couldn't find an event named "${ctx.data.event_name}" on that date.`);
-        }
-        pendingContextRef.current = null;
-        return;
-      }
-      if (ctx.missing === "event_name") {
-        ctx.data.event_name = transcript.trim();
-      } else if (ctx.missing === "date") {
-        ctx.data.date = transcript.trim();
-      } else if (ctx.missing === "time") {
-        ctx.data.time = transcript.trim();
-      }
-      pendingContextRef.current = null;
-      await handleIntent(ctx.intent, ctx.data);
-      return;
-    }
-
-    if (isCancelCommand(transcript)) {
-      systemReply("Okay, nothing to cancel.");
-      return;
-    }
-
-    try {
-      const textLower = transcript.toLowerCase().replace(/'/g, "");
-
-      const readPhrases = ["roll out", "list all", "what are my", "what is my", "whats my", "read my", "show my", "show all", "show me"];
-      if (readPhrases.some(phrase => textLower.includes(phrase)) && textLower.includes("today")) {
-        await handleIntent("read_todays_events", {});
-        return;
-      }
-
-      const deletePhrases = ["delete all", "remove all", "cancel all", "clear all"];
-      if (deletePhrases.some(phrase => textLower.includes(phrase)) && textLower.includes("today")) {
-        await handleIntent("delete_all_events_today", {});
-        return;
-      }
-
-      let intent = null;
-      const data: any = {};
-
-      if (textLower.includes("reschedule") || textLower.includes("move") || textLower.includes("shift")) {
-        intent = "reschedule_event";
-      } else if (textLower.includes("delete") || textLower.includes("remove") || textLower.includes("cancel")) {
-        intent = "delete_event";
-      } else if (textLower.includes("create") || textLower.includes("schedule") || textLower.includes("add")) {
-        intent = "create_event";
-      } else if (textLower.includes("find") || textLower.includes("search") || textLower.includes("show")) {
-        intent = "query_events";
-      }
-
-      if (intent) {
-        const parsed = chrono.parse(transcript);
-        let remainingText = transcript;
-        
-        if (parsed.length > 0) {
-          const lastResult = parsed[parsed.length - 1];
-          data.date = lastResult.text;
-          
-          // If time was explicitly specified in the text, we can help the handler
-          if (lastResult.start.isCertain('hour')) {
-             const h = lastResult.start.get('hour')!;
-             const m = lastResult.start.get('minute') || 0;
-             data.time = h.toString().padStart(2, '0') + ":" + m.toString().padStart(2, '0');
-          }
-
-          parsed.forEach(p => {
-            remainingText = remainingText.replace(p.text, "");
-          });
-        }
-        
-        const keywords = [
-          "create", "schedule", "add", "delete", "remove", "cancel", "reschedule", "move", "shift", "find", "search", "show",
-          "an event", "the event", "event", "events", "called", "named", "all", "my", "me"
-        ];
-        // Only strip leading/trailing separators (loop until stable)
-        let eventName = remainingText;
-        keywords.forEach(kw => {
-          const regex = new RegExp(`\\b${kw}\\b`, "gi");
-          eventName = eventName.replace(regex, "");
-        });
-
-        let prevName = "";
-        while (eventName !== prevName) {
-          prevName = eventName;
-          eventName = eventName
-            .trim()
-            .replace(/^(?:for|to|on|at|from|is|are|a|an|the)\b\s*/i, "")
-            .replace(/\s*\b(?:for|to|on|at|from|is|are|a|an|the)$/i, "");
-        }
-        
-        data.event_name = eventName.trim().replace(/\s+/g, ' ');
-        if (data.event_name.length < 2) data.event_name = "";
-
-        await handleIntent(intent, data);
-        return;
-      }
-
-      const res = await fetch("/api/intent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript }),
-      });
-      if (!res.ok) throw new Error("Failed to parse intent");
-      const llmData = await res.json();
-      await handleIntent(llmData.intent, llmData);
-    } catch (e) {
-      console.error(e);
-      systemReply("Sorry, there was an error processing your command.");
-    }
-  };
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleIntent = async (intent: string, data: any) => {
-    try {
-
-      if (intent === "create_event") {
-        if (!user?.id) {
-          systemReply("Please sign in to create events.");
-          return;
-        }
-        if (!data.event_name) {
-          pendingContextRef.current = { intent, data, missing: "event_name" };
-          systemReply("What is the name of the event?", true);
-          return;
-        }
-        if (!data.date) {
-          pendingContextRef.current = { intent, data, missing: "date" };
-          systemReply(`When is ${data.event_name} happening?`, true);
-          return;
-        }
-        const parsedDateStr = data.date + (data.time ? " at " + data.time : "");
-        const parsedResults = chrono.parse(parsedDateStr);
-        const parsedResult = parsedResults[0];
-
-        if (!parsedResult) {
-          pendingContextRef.current = { intent, data: { ...data, date: null, time: null }, missing: "date" };
-          systemReply("I couldn't understand the date. Could you please repeat?", true);
-          return;
-        }
-
-        const parsedDate = parsedResult.start.date();
-        const dKey = dateKey(parsedDate);
-        const hasTime = parsedResult.start.isCertain('hour');
-        const tStr = hasTime ? parsedDate.getHours().toString().padStart(2, '0') + ":" + parsedDate.getMinutes().toString().padStart(2, '0') : null;
-
-        const payload = {
-          event_name: data.event_name,
-          event_date: dKey,
-          event_time: tStr,
-          additional_info: data.additional_info || "",
-          user_id: user.id,
-        };
-
-        const { data: inserted, error } = await supabase
-          .from("events")
-          .insert([payload])
-          .select("event_id,event_name,event_date,event_time,additional_info")
-          .single();
-
-        if (error) {
-          systemReply("Sorry, I could not create the event.");
-          return;
-        }
-
-        const newEvent = mapEventRow(inserted as EventRow);
-        setEventsByDate((current) => ({
-          ...current,
-          [newEvent.date]: [...(current[newEvent.date] ?? []), newEvent],
-        }));
-        
-        systemReply(`Created event ${data.event_name}.`);
-
-      } else if (intent === "delete_event") {
-        let toDelete: CalendarEvent | undefined;
-        if (data.forceTarget && data.targetId) {
-          toDelete = Object.values(eventsByDate).flat().find(e => e.id === data.targetId);
-        } else {
-          if (!data.event_name) {
-            pendingContextRef.current = { intent, data, missing: "event_name" };
-            systemReply("Which event do you want to delete?", true);
-            return;
-          }
-          const matches = findMatchingEvents(data.event_name);
-
-          if (matches.length === 0) {
-            systemReply(`I couldn't find an event named ${data.event_name}.`);
-            return;
-          } else if (matches.length > 1) {
-            pendingContextRef.current = { intent: "disambiguate_delete", data, missing: "disambiguate_date" };
-            systemReply(`I found multiple events named "${data.event_name}". When is the one you want to delete happening?`, true);
-            return;
-          }
-          toDelete = matches[0];
-        }
-
-        if (!toDelete) {
-          systemReply("I couldn't find that event anymore.");
-          return;
-        }
-        
-        pendingContextRef.current = { intent: "confirm_delete", data: { eventId: toDelete.id, eventDate: toDelete.date }, missing: "" };
-        const parsedToDate = parseDateKey(toDelete.date);
-        
-        // Use monthNames to format date
-        const monthStr = monthNames[parsedToDate.getMonth()].slice(0,3);
-        const dayStr = parsedToDate.getDate();
-        
-        const timeStr = toDelete.time ? ` at ${toDelete.time}` : "";
-        systemReply(`Are you sure you want to remove "${toDelete.title}" scheduled on ${dayStr} ${monthStr}${timeStr}?`, true);
-
-      } else if (intent === "reschedule_event") {
-        if (!user?.id) {
-          systemReply("Please sign in to reschedule events.");
-          return;
-        }
-        if (!data.date && !data.time) {
-          if (!data.event_name && !data.forceTarget) {
-            pendingContextRef.current = { intent, data, missing: "event_name" };
-            systemReply("Which event do you want to reschedule?", true);
-            return;
-          }
-          pendingContextRef.current = { intent, data, missing: "date" };
-          systemReply("To what date or time should I reschedule it?", true);
-          return;
-        }
-
-        let toReschedule: CalendarEvent | undefined;
-        if (data.forceTarget && data.targetId) {
-          toReschedule = Object.values(eventsByDate).flat().find(e => e.id === data.targetId);
-        } else {
-          if (!data.event_name) {
-            pendingContextRef.current = { intent, data, missing: "event_name" };
-            systemReply("Which event do you want to reschedule?", true);
-            return;
-          }
-          const matches = findMatchingEvents(data.event_name);
-
-          if (matches.length === 0) {
-            systemReply(`I couldn't find an event named ${data.event_name}.`);
-            return;
-          } else if (matches.length > 1) {
-            pendingContextRef.current = { intent: "disambiguate_reschedule", data, missing: "disambiguate_date" };
-            systemReply(`I found multiple events named "${data.event_name}". When is the one you want to reschedule happening?`, true);
-            return;
-          }
-          toReschedule = matches[0];
-        }
-
-        if (!toReschedule) {
-          systemReply("I couldn't find that event anymore.");
-          return;
-        }
-
-        const parsedDateStr = [data.date, data.time].filter(Boolean).join(" ");
-        const parsedResults = chrono.parse(parsedDateStr);
-        const parsedResult = parsedResults[0];
-
-        if (!parsedResult) {
-          pendingContextRef.current = { intent, data: { ...data, date: null, time: null }, missing: "date" };
-          systemReply("I couldn't understand the new date. Could you please repeat?", true);
-          return;
-        }
-        
-        const parsedDate = parsedResult.start.date();
-        const hasDate =
-          parsedResult.start.isCertain("day") ||
-          parsedResult.start.isCertain("weekday") ||
-          parsedResult.start.isCertain("month") ||
-          parsedResult.start.isCertain("year") ||
-          /\b(today|tomorrow|tonight|next\s+\w+|yesterday)\b/i.test(parsedDateStr);
-        const hasTime = parsedResult.start.isCertain('hour');
-
-        const newDKey = hasDate ? dateKey(parsedDate) : toReschedule.date;
-        const newTStr = hasTime
-          ? parsedDate.getHours().toString().padStart(2, '0') + ":" + parsedDate.getMinutes().toString().padStart(2, '0')
-          : (toReschedule.time || null);
-
-        const payload = {
-          event_name: toReschedule.title,
-          event_date: newDKey,
-          event_time: newTStr,
-          additional_info: toReschedule.additionalInformation || "",
-          user_id: user.id,
-        };
-
-        const { data: updated, error } = await supabase
-          .from("events")
-          .update(payload)
-          .eq("event_id", toReschedule.id)
-          .eq("user_id", user.id)
-          .select("event_id,event_name,event_date,event_time,additional_info")
-          .single();
-
-        if (error) {
-          systemReply("Sorry, I could not reschedule the event.");
-          return;
-        }
-
-        const updatedEvent = mapEventRow(updated as EventRow);
-        setEventsByDate((current) => ({
-          ...current,
-          [toReschedule.date]: (current[toReschedule.date] ?? []).filter(item => item.id !== updatedEvent.id),
-          [updatedEvent.date]: [...(current[updatedEvent.date] ?? []).filter(item => item.id !== updatedEvent.id), updatedEvent],
-        }));
-
-        systemReply(`Rescheduled ${toReschedule.title}.`);
-
-      } else if (intent === "query_events") {
-        if (data.event_name || data.additional_info || data.date) {
-           const queryTerm = data.event_name || data.additional_info || data.date;
-           setSearchQuery(queryTerm);
-           systemReply(`Here are the events matching ${queryTerm}.`);
-        } else {
-           pendingContextRef.current = { intent, data, missing: "event_name" };
-           systemReply("What kind of events are you looking for?", true);
-        }
-      } else if (intent === "delete_all_events_today") {
-        if (todayEvents.length === 0) {
-          systemReply("You have no events for today to delete.");
-          return;
-        }
-        
-        pendingContextRef.current = { intent: "confirm_delete_all_today", data: {}, missing: "" };
-        systemReply(`Are you sure you want to delete all ${todayEvents.length} events scheduled for today?`, true);
-      } else if (intent === "read_todays_events") {
-        if (todayEvents.length === 0) {
-           systemReply("You have no events for today.");
-        } else {
-           const eventNames = todayEvents.map(e => e.title).join(", ");
-           systemReply(`Your events for today are: ${eventNames}.`);
-        }
-      } else {
-        systemReply("I didn't quite catch that.");
-      }
-
-    } catch (e) {
-      console.error(e);
-      systemReply("Sorry, there was an error processing your command.");
-    }
-  };
-
-  useEffect(() => {
-    processVoiceCommandRef.current = processVoiceCommand;
-  });
+    setRoutineTasks(sortRoutineTasks(mapped));
+  }, [user?.id]);
 
   useEffect(() => {
     if (chatEndRef.current) {
@@ -1601,11 +1218,19 @@ export default function Home() {
   }, [chatMessages]);
 
   useEffect(() => {
-    registerHandler(async (transcript) => {
-      await processVoiceCommandRef.current(transcript);
+    registerBridge({
+      onEventsMutated: () => {
+        void refreshEvents();
+      },
+      onRoutineMutated: () => {
+        void refreshRoutineTasks();
+      },
+      onSearchQuery: (query) => {
+        setSearchQuery(query);
+      },
     });
-    return () => registerHandler(null);
-  }, [registerHandler]);
+    return () => registerBridge(null);
+  }, [registerBridge, refreshEvents, refreshRoutineTasks]);
 
   const toggleListen = () => {
     if (!isListening) {
@@ -2506,7 +2131,30 @@ export default function Home() {
                   )}
                 </div>
 
-                <div className="mt-auto pt-4 shrink-0">
+                <div className="mt-auto pt-4 shrink-0 space-y-2">
+                  {pendingConfirmation && (
+                    <div className="rounded-2xl border border-[#D56B68]/35 bg-[#D56B68]/10 px-3.5 py-2.5 space-y-2">
+                      <p className="text-xs font-semibold text-[#17211f]">
+                        {pendingConfirmation.prompt}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void confirmPending()}
+                          className="flex-1 rounded-full bg-[#D56B68] py-1.5 text-xs font-bold text-white hover:bg-[#be5a57] transition-colors cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelPending}
+                          className="flex-1 rounded-full border border-[#17211f]/15 bg-white py-1.5 text-xs font-bold text-[#17211f]/75 hover:text-[#17211f] transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {ChatInputComponent}
                 </div>
               </section>
@@ -2557,13 +2205,39 @@ export default function Home() {
                       <p className="text-sm font-medium">I&apos;m listening.<br/>Ask me to create, delete, reschedule, or find an event.</p>
                     </div>
                   ) : (
-                    chatMessages.map((msg) => (
-                      <div key={msg.id} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                        <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-sm ${msg.role === "user" ? "bg-[#00A19B] text-white rounded-br-none" : "bg-[#f7f2ea] border border-[#17211f]/10 text-[#17211f] rounded-bl-none"}`}>
-                          {msg.text}
+                    chatMessages.map((msg) => {
+                      const canUndoMsg = Boolean(
+                        msg.undoId && undoStack.some((entry) => entry.id === msg.undoId)
+                      );
+                      return (
+                        <div key={msg.id} className={`flex flex-col gap-1 ${msg.role === "user" ? "items-end" : "items-start"}`}>
+                          <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm whitespace-pre-line shadow-sm ${msg.role === "user" ? "bg-[#00A19B] text-white rounded-br-none" : "bg-[#f7f2ea] border border-[#17211f]/10 text-[#17211f] rounded-bl-none"}`}>
+                            {msg.text}
+                          </div>
+                          {msg.role === "system" && (canUndoMsg || (msg.actionsSummary && msg.actionsSummary.length > 0)) && (
+                            <div className="flex flex-wrap items-center gap-1.5 px-1">
+                              {msg.actionsSummary?.map((summary, idx) => (
+                                <span
+                                  key={`${msg.id}-act-${idx}`}
+                                  className="rounded-full bg-[#00A19B]/10 px-2 py-0.5 text-[10px] font-semibold text-[#00A19B]"
+                                >
+                                  {summary}
+                                </span>
+                              ))}
+                              {canUndoMsg && msg.undoId && (
+                                <button
+                                  type="button"
+                                  onClick={() => void undoById(msg.undoId!)}
+                                  className="rounded-full border border-[#17211f]/15 bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#17211f]/75 hover:border-[#00A19B] hover:text-[#00A19B] transition-colors cursor-pointer"
+                                >
+                                  Undo
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                   {isListening && interimTranscript && (
                     <div className="flex justify-end" aria-live="polite">
@@ -2583,7 +2257,30 @@ export default function Home() {
                   )}
                   <div ref={chatEndRef} />
                 </div>
-                <div className="mt-auto pt-4 shrink-0">
+                <div className="mt-auto pt-4 shrink-0 space-y-2">
+                  {pendingConfirmation && (
+                    <div className="rounded-2xl border border-[#D56B68]/35 bg-[#D56B68]/10 px-3.5 py-2.5 space-y-2">
+                      <p className="text-xs font-semibold text-[#17211f]">
+                        {pendingConfirmation.prompt}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void confirmPending()}
+                          className="flex-1 rounded-full bg-[#D56B68] py-1.5 text-xs font-bold text-white hover:bg-[#be5a57] transition-colors cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelPending}
+                          className="flex-1 rounded-full border border-[#17211f]/15 bg-white py-1.5 text-xs font-bold text-[#17211f]/75 hover:text-[#17211f] transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {ChatInputComponent}
                 </div>
               </section>
