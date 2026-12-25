@@ -42,70 +42,62 @@ flowchart LR
 
 ---
 
-## Phase 1 — Extract & Stabilize Voice Capture (Global UX)
+## Phase 1 — Extract & Stabilize Voice Capture (Global UX) *(Completed)*
 
 **Goal:** Reliable voice input and output available from **every** page in Tony, not just `/calendar`.
 
 ### Steps
-1. **Extract voice state & logic** out of `app/calendar/page.tsx` into reusable modules:
-   - `lib/voice/use-voice-assistant.ts` (capture, TTS, pending state, history, cancel/barge-in)
-   - `components/voice-assistant-drawer.tsx` (shared drawer, transcript preview, action cards, quick chips)
-   - `components/voice-assistant-provider.tsx` (React context mounted once in the app shell)
-2. **Mount globally alongside `components/app-sidebar.tsx`:**
-   - Add a sidebar trigger button on desktop and a keyboard shortcut (`Alt+V` or `Cmd/Ctrl+K`).
-   - Keep the existing inline assistant dock working seamlessly on `/calendar`.
-3. **Upgrade live capture UX:**
-   - Enable `interimResults = true` so words appear live while speaking.
-   - Display explicit states: `Idle`, `Listening…`, `Thinking…`, `Speaking…`.
-   - Add a **TTS mute toggle** (persisted in `localStorage`) and **Stop speaking / Barge-in** button when the mic is tapped mid-reply.
-   - Add a language selector defaulting to **`en-IN`** (with `en-US` option) for better recognition of Indian names, cities, and cricket terminology.
-4. **Add Gemini audio transcription fallback (`POST /api/assistant/transcribe`):**
-   - For browsers without Web Speech (e.g., Firefox) or when the user toggles **High-accuracy mode**, record a short `MediaRecorder` clip and transcribe via Gemini multimodal (`GEMINI_API_KEY`).
-   - Validate auth, MIME type, duration/size cap (e.g., 2 MB / 20s).
-5. **Persist chat history:**
-   - Store recent turns in `sessionStorage` so navigating between `/calendar`, `/sports`, and `/vault` preserves context without losing the conversation.
+- [x] **Extract voice state & logic** out of `app/calendar/page.tsx` into reusable modules (`ef09bc7`):
+  - `lib/voice/use-voice-assistant.ts` (capture, TTS, history, cancel/barge-in)
+  - `components/voice-assistant-drawer.tsx` (shared native `<dialog>` drawer, live transcript preview, controls)
+  - `components/voice-assistant-provider.tsx` (React context mounted once in the app shell)
+- [x] **Mount globally alongside `components/app-sidebar.tsx`** (`b0e8abd`):
+  - Added sidebar trigger button and global keyboard shortcut (`Alt+V` or `Cmd/Ctrl+K`).
+  - Kept the existing inline assistant dock working seamlessly on `/calendar`.
+- [x] **Upgrade live capture UX** (`207a6d6`):
+  - Enabled `interimResults = true` so words appear live while speaking (`aria-live="polite"`).
+  - Displayed explicit states: `Ready`, `Listening…`, `Thinking…`, `Speaking…`.
+  - Added **TTS mute toggle** (persisted in `localStorage`) and **Stop speaking / Barge-in** handling.
+  - Added language selector defaulting to **`en-IN`** (with `en-US` option).
+- [x] **Add Gemini audio transcription fallback (`POST /api/assistant/transcribe`)** (`5e44438`):
+  - Uses `MediaRecorder` + Gemini multimodal (`GEMINI_API_KEY`) when Web Speech is unavailable or **HD** mode is toggled.
+  - Validates Supabase auth (`401`), `audio/*` MIME type, and 2 MB / 20s caps.
+- [x] **Persist chat history** (`248654c`):
+  - Stores the last 50 turns per `user.id` in `sessionStorage` so navigating between `/calendar`, `/sports`, and `/vault` preserves context.
 
 ### Done When
-- Voice works identically on `/calendar`, `/sports`, `/vault`, and `/vault/dashboard`.
-- Users see partial speech live, can mute TTS, can cancel any turn, and Firefox users can still dictate via Gemini audio fallback.
+- [x] Voice works identically on `/calendar`, `/sports`, `/vault`, and `/vault/dashboard`.
+- [x] Users see partial speech live, can mute TTS, can cancel any turn, and Firefox users can still dictate via Gemini audio fallback.
 
 ---
 
-## Phase 2 — Context-Aware Brain (`POST /api/assistant`)
+## Phase 2 — Context-Aware Brain (`POST /api/assistant`) *(Completed)*
 
 **Goal:** Understand natural human speech, resolve pronouns/ambiguity, and **answer questions** instead of just filling the search box.
 
 ### Steps
-1. **Create `POST /api/assistant`** (authenticated via Supabase SSR cookies):
-   - Flip the pipeline: use **Gemini as the primary planner**, keeping instant client-side checks only for exact trivial commands (`"stop"`, `"cancel"`, `"undo"`).
-   - Return structured JSON containing:
-     - `spokenText` (1–2 crisp sentences safe for TTS)
-     - `displayText` (richer on-screen response)
-     - `actions[]` (typed list of one or more actions to run or confirm)
-     - `needsConfirmation` + `confirmationPrompt` (for destructive/bulk actions)
-     - `followUpQuestion` (optional, when a required slot is genuinely missing)
-2. **Inject compact live context into every request:**
-   - Current date, weekday, time, and timezone (`Asia/Kolkata`).
-   - Recent conversation turns (last 6–10 messages) so *"move it to 6pm"*, *"actually make that Friday"*, and *"add a reminder note to that"* work naturally.
-   - Compact summary of upcoming/relevant **calendar events** (ID, title, date, time, tag, status) so Gemini resolves *"my cricket match"* → `"India vs Sri Lanka, 1st T20I"` by meaning.
-   - Current **Daily Routine** task names/status and **followed sports teams/leagues**.
-   - Current active route (`/calendar`, `/sports`, `/vault`, `/vault/dashboard`).
-3. **Add real conversational Q&A (no DB mutation):**
-   - *"Summarize my day / week."*
-   - *"Am I free tomorrow from 5 to 8 PM?"*
-   - *"Do I have any schedule conflicts this weekend?"*
-   - *"What quizzes or assignments are coming up this month?"*
-4. **Add an Undo stack (`lib/voice/undo-stack.ts`):**
-   - Record reversible snapshots for create, reschedule, update, mark-done, routine toggle, and pin actions.
-   - Expose an **Undo** button on action cards and recognize *"undo"* / *"undo that"* by voice.
-5. **Apply risk-tiered confirmation:**
-   - **Low risk (execute immediately + Undo):** create event, reschedule, update notes/tag, mark done, add/toggle routine, pin match/vault item, navigate, filter.
-   - **High risk (confirm before executing):** delete event, delete all today, unfollow team, bulk updates/deletes.
+- [x] **Create `POST /api/assistant`** (authenticated via Supabase SSR cookies) (`9423b0b`, `c049b8b`, `1783406`):
+  - Flipped the pipeline: **Gemini is the primary planner**, keeping instant client-side checks only for exact trivial commands (`"stop"`, `"cancel"`, `"undo"`).
+  - Returns structured JSON containing `spokenText`, `displayText`, `actions[]`, `needsConfirmation`, `confirmationPrompt`, and `followUpQuestion`.
+- [x] **Inject compact live context into every request** (`9423b0b`):
+  - Current date, weekday, time, and timezone (`Asia/Kolkata`).
+  - Recent conversation turns (last 10 messages) for natural follow-ups and pronoun resolution.
+  - Compact summary of upcoming/recent **calendar events** (from `-3` to `+35` days, ID/title/date/time/info/status).
+  - Current **Daily Routine** tasks and **followed sports teams/leagues** (no Vault contents sent to Gemini).
+  - Current active route (`/calendar`, `/sports`, `/vault`, `/vault/dashboard`).
+- [x] **Add real conversational Q&A (no DB mutation)** (`9423b0b`):
+  - Answers day/week summaries, free-slot checks, conflict checks, upcoming quizzes/assignments, and remaining routine tasks directly in `displayText` + concise `spokenText`.
+- [x] **Add an Undo stack (`lib/voice/undo-stack.ts`)** (`586ded4`, `c049b8b`, `1783406`):
+  - Records reversible snapshots for `create_event`, `reschedule_event`, `update_event`, `add_routine_task`, and `toggle_routine_task` *(pin/mark-done Undo will extend this in Phase 3)*.
+  - Exposes **Undo** buttons on messages and recognizes `"undo"` / `"undo that"` by voice.
+- [x] **Apply risk-tiered confirmation** (`c049b8b`, `1783406`):
+  - **Low risk (execute immediately + Undo):** create event, reschedule, update event, add/toggle routine, navigate, filter.
+  - **High risk (confirm before executing via voice or Confirm/Cancel buttons):** `delete_event` and `delete_all_events_today`.
 
 ### Done When
-- Natural phrasing works without tripping brittle keyword regex.
-- Follow-up pronouns (*"move it"*, *"delete that one"*) and compound requests (*"Add quiz Friday at 10am and check if it clashes with any match"*) succeed reliably.
-- Every low-risk action is reversible with a single tap or *"undo"*.
+- [x] Natural phrasing goes straight to the context-aware planner instead of brittle keyword regex.
+- [x] Follow-up pronouns (*"move it"*, *"delete that one"*) and compound requests resolve from history + live context.
+- [x] Every supported low-risk mutation is reversible with a single tap or *"undo"*.
 
 ---
 
