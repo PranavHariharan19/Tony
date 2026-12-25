@@ -2,22 +2,36 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+export type VoiceChatMessageMeta = {
+  spokenText?: string;
+  undoId?: string;
+  actionsSummary?: string[];
+};
+
 export type VoiceChatMessage = {
   id: string;
   role: "user" | "system";
   text: string;
   timestamp: string; // ISO string for clean serialization
+  undoId?: string;
+  actionsSummary?: string[];
 };
 
 export type VoiceAssistantStatus = "idle" | "listening" | "thinking" | "speaking";
 export type VoiceLanguage = "en-IN" | "en-US";
 export type VoiceEngine = "browser" | "gemini";
 
+export type VoiceReplyFn = (
+  text: string,
+  expectReply?: boolean,
+  meta?: VoiceChatMessageMeta
+) => void;
+
 export interface UseVoiceAssistantOptions {
   storageUserId?: string | null;
   onCommand: (
     transcript: string,
-    reply: (text: string, expectReply?: boolean) => void
+    reply: VoiceReplyFn
   ) => Promise<void>;
 }
 
@@ -178,13 +192,18 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 export function createVoiceMessage(
   role: "user" | "system",
-  text: string
+  text: string,
+  meta?: Pick<VoiceChatMessage, "undoId" | "actionsSummary">
 ): VoiceChatMessage {
   return {
     id: `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     role,
     text,
     timestamp: new Date().toISOString(),
+    ...(meta?.undoId ? { undoId: meta.undoId } : {}),
+    ...(meta?.actionsSummary && meta.actionsSummary.length > 0
+      ? { actionsSummary: meta.actionsSummary }
+      : {}),
   };
 }
 
@@ -485,10 +504,17 @@ export function useVoiceAssistant({
     }
   }, [startGeminiRecording, stopSpeaking]);
 
-  const reply = useCallback(
-    (text: string, expectReply = false) => {
+  const reply = useCallback<VoiceReplyFn>(
+    (text, expectReply = false, meta) => {
       clearExpectReplyTimer();
-      appendMessage(createVoiceMessage("system", text));
+      appendMessage(
+        createVoiceMessage("system", text, {
+          undoId: meta?.undoId,
+          actionsSummary: meta?.actionsSummary,
+        })
+      );
+
+      const spoken = meta?.spokenText?.trim() || text;
 
       if (
         isMutedRef.current ||
@@ -512,7 +538,7 @@ export function useVoiceAssistant({
       }
       window.speechSynthesis.cancel();
 
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(spoken);
       utterance.lang = languageRef.current;
       activeUtteranceRef.current = utterance;
       setStatus("speaking");

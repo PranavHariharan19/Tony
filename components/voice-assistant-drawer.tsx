@@ -60,6 +60,11 @@ export function VoiceAssistantDrawer() {
     toggleListening,
     stopSpeaking,
     clearMessages,
+    undoStack,
+    undoById,
+    pendingConfirmation,
+    confirmPending,
+    cancelPending,
   } = useVoiceAssistantContext();
 
   const titleId = useId();
@@ -233,22 +238,51 @@ export function VoiceAssistantDrawer() {
             </p>
           </div>
         ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-            >
+          messages.map((msg) => {
+            const canUndoMsg = Boolean(
+              msg.undoId && undoStack.some((entry) => entry.id === msg.undoId)
+            );
+            return (
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
-                  msg.role === "user"
-                    ? "bg-[#00A19B] text-white rounded-br-none"
-                    : "bg-white border border-[#17211f]/10 text-[#17211f] rounded-bl-none"
+                key={msg.id}
+                className={`flex flex-col gap-1 ${
+                  msg.role === "user" ? "items-end" : "items-start"
                 }`}
               >
-                {msg.text}
+                <div
+                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line shadow-xs ${
+                    msg.role === "user"
+                      ? "bg-[#00A19B] text-white rounded-br-none"
+                      : "bg-white border border-[#17211f]/10 text-[#17211f] rounded-bl-none"
+                  }`}
+                >
+                  {msg.text}
+                </div>
+                {msg.role === "system" &&
+                  (canUndoMsg || (msg.actionsSummary && msg.actionsSummary.length > 0)) && (
+                    <div className="flex flex-wrap items-center gap-1.5 px-1">
+                      {msg.actionsSummary?.map((summary, idx) => (
+                        <span
+                          key={`${msg.id}-act-${idx}`}
+                          className="rounded-full bg-[#00A19B]/10 px-2 py-0.5 text-[10px] font-semibold text-[#00A19B]"
+                        >
+                          {summary}
+                        </span>
+                      ))}
+                      {canUndoMsg && msg.undoId && (
+                        <button
+                          type="button"
+                          onClick={() => void undoById(msg.undoId!)}
+                          className="rounded-full border border-[#17211f]/15 bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#17211f]/75 hover:border-[#00A19B] hover:text-[#00A19B] transition-colors cursor-pointer"
+                        >
+                          Undo
+                        </button>
+                      )}
+                    </div>
+                  )}
               </div>
-            </div>
-          ))
+            );
+          })
         )}
 
         {isListening && interimTranscript && (
@@ -280,6 +314,30 @@ export function VoiceAssistantDrawer() {
 
       {/* Footer Controls */}
       <div className="border-t border-[#17211f]/10 bg-[#f7f2ea] px-5 py-4 shrink-0 space-y-2">
+        {pendingConfirmation && (
+          <div className="rounded-2xl border border-[#D56B68]/35 bg-[#D56B68]/10 px-3.5 py-2.5 space-y-2">
+            <p className="text-xs font-semibold text-[#17211f]">
+              {pendingConfirmation.prompt}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void confirmPending()}
+                className="flex-1 rounded-full bg-[#D56B68] py-1.5 text-xs font-bold text-white hover:bg-[#be5a57] transition-colors cursor-pointer"
+              >
+                Confirm
+              </button>
+              <button
+                type="button"
+                onClick={cancelPending}
+                className="flex-1 rounded-full border border-[#17211f]/15 bg-white py-1.5 text-xs font-bold text-[#17211f]/75 hover:text-[#17211f] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
         {isSpeaking && (
           <button
             type="button"
