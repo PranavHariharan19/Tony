@@ -8,6 +8,8 @@ import {
   type AssistantAction,
   type AssistantActionType,
   type AssistantPlanResponse,
+  type CalendarFilterValue,
+  type EventStatusValue,
 } from "@/lib/voice/types";
 
 export const dynamic = "force-dynamic";
@@ -18,12 +20,27 @@ const MAX_HISTORY_TURNS = 10;
 const MAX_EVENTS_IN_CONTEXT = 60;
 const MAX_ROUTINE_IN_CONTEXT = 40;
 const MAX_SPORTS_IN_CONTEXT = 40;
+const MAX_VAULT_TITLES_IN_CONTEXT = 40;
 
 const ALLOWED_ROUTES = new Set([
   "/calendar",
   "/sports",
   "/vault",
   "/vault/dashboard",
+]);
+
+const ALLOWED_FILTERS = new Set<CalendarFilterValue>([
+  "all",
+  "quiz",
+  "assignment",
+  "sports",
+  "other",
+]);
+
+const ALLOWED_STATUSES = new Set<EventStatusValue>([
+  "pending",
+  "completed",
+  "missed",
 ]);
 
 async function getSupabaseServerClient() {
@@ -76,6 +93,10 @@ function sanitizeHistory(raw: unknown): Array<{ role: "user" | "assistant"; text
     .filter((item): item is { role: "user" | "assistant"; text: string } => item !== null);
 }
 
+function strOrNull(val: unknown): string | null {
+  return typeof val === "string" && val.trim() ? val.trim() : null;
+}
+
 function normalizeAction(raw: unknown): AssistantAction | null {
   if (!raw || typeof raw !== "object") return null;
   const rec = raw as Record<string, unknown>;
@@ -89,37 +110,44 @@ function normalizeAction(raw: unknown): AssistantAction | null {
     ? (routeRaw as AssistantAction["route"])
     : null;
 
+  const filterRaw = typeof rec.filter === "string" ? rec.filter.trim().toLowerCase() : "";
+  const filter = ALLOWED_FILTERS.has(filterRaw as CalendarFilterValue)
+    ? (filterRaw as CalendarFilterValue)
+    : null;
+
+  const statusRaw = typeof rec.status === "string" ? rec.status.trim().toLowerCase() : "";
+  const status = ALLOWED_STATUSES.has(statusRaw as EventStatusValue)
+    ? (statusRaw as EventStatusValue)
+    : null;
+
   return {
     type: rawType as AssistantActionType,
     event_id:
       rec.event_id !== undefined && rec.event_id !== null
         ? String(rec.event_id).trim() || null
         : null,
-    event_name:
-      typeof rec.event_name === "string" && rec.event_name.trim()
-        ? rec.event_name.trim()
-        : null,
-    date:
-      typeof rec.date === "string" && rec.date.trim() ? rec.date.trim() : null,
-    time:
-      typeof rec.time === "string" && rec.time.trim() ? rec.time.trim() : null,
-    additional_info:
-      typeof rec.additional_info === "string" && rec.additional_info.trim()
-        ? rec.additional_info.trim()
-        : null,
-    query:
-      typeof rec.query === "string" && rec.query.trim()
-        ? rec.query.trim()
-        : null,
-    routine_task_id:
-      typeof rec.routine_task_id === "string" && rec.routine_task_id.trim()
-        ? rec.routine_task_id.trim()
-        : null,
-    routine_task_text:
-      typeof rec.routine_task_text === "string" && rec.routine_task_text.trim()
-        ? rec.routine_task_text.trim()
-        : null,
+    event_name: strOrNull(rec.event_name),
+    date: strOrNull(rec.date),
+    time: strOrNull(rec.time),
+    additional_info: strOrNull(rec.additional_info),
+    status,
+    filter,
+    query: strOrNull(rec.query),
+    routine_task_id: strOrNull(rec.routine_task_id),
+    routine_task_text: strOrNull(rec.routine_task_text),
     completed: typeof rec.completed === "boolean" ? rec.completed : null,
+    is_active: typeof rec.is_active === "boolean" ? rec.is_active : null,
+    entity_id:
+      rec.entity_id !== undefined && rec.entity_id !== null
+        ? String(rec.entity_id).trim() || null
+        : null,
+    entity_name: strOrNull(rec.entity_name),
+    sport: strOrNull(rec.sport),
+    match_title: strOrNull(rec.match_title),
+    venue: strOrNull(rec.venue),
+    vault_item_id: strOrNull(rec.vault_item_id),
+    vault_item_title: strOrNull(rec.vault_item_title),
+    is_pinned: typeof rec.is_pinned === "boolean" ? rec.is_pinned : null,
     route,
   };
 }
@@ -177,8 +205,10 @@ export async function POST(request: Request) {
     const rangeStart = getDateKeyIST(addDays(now, -3));
     const rangeEnd = getDateKeyIST(addDays(now, 35));
 
-    // Fetch compact live context (NEVER read or send Vault contents!)
-    const [eventsRes, routineRes, sportsRes] = await Promise.all([
+    // Fetch compact live context.
+    // PRIVACY RULE: Only select Vault TITLE metadata (id, title, lock/pin flags).
+    // NEVER select encrypted_content, data, password_hash, or any secret payload!
+    const [eventsRes, routineRes, sportsRes, vaultRes] = await Promise.all([
       (async () => {
         const res = await supabase
           .from("events")
@@ -211,9 +241,26 @@ export async function POST(request: Request) {
         .limit(MAX_ROUTINE_IN_CONTEXT),
       supabase
         .from("favorite_entities")
-        .select("id, entity_name, sport")
+        .select("id, user_id, entity_name, sport")
         .or(`user_id.eq.${user.id},user_id.is.null`)
         .limit(MAX_SPORTS_IN_CONTEXT),
+      (async () => {
+        const res = await supabase
+          .from("vault_items")
+          .select("id, title, requires_item_password, is_pinned, created_at")
+          .eq("user_id", user.id)
+          .order("position", { ascending: true })
+          .limit(MAX_VAULT_TITLES_IN_CONTEXT);
+        if (res.error) {
+          return supabase
+            .from("vault_items")
+            .select("id, title, requires_item_password, created_at")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(MAX_VAULT_TITLES_IN_CONTEXT);
+        }
+        return res;
+      })(),
     ]);
 
     const compactEvents = (eventsRes.data || []).map((ev) => ({
@@ -234,8 +281,17 @@ export async function POST(request: Request) {
     }));
 
     const compactSports = (sportsRes.data || []).map((s) => ({
+      id: String(s.id),
       name: s.entity_name,
       sport: s.sport,
+      isUserOwned: Boolean(s.user_id && s.user_id === user.id),
+    }));
+
+    const compactVaultTitles = (vaultRes.data || []).map((v) => ({
+      id: String(v.id),
+      title: v.title,
+      isLocked: Boolean(v.requires_item_password),
+      isPinned: "is_pinned" in v ? Boolean(v.is_pinned) : false,
     }));
 
     const prompt = `You are Tony, a voice-first personal assistant inside a web app with Calendar, Daily Routine, Sports, and Vault.
@@ -246,8 +302,9 @@ Current context (Asia/Kolkata):
 - Current time: ${timeIST}
 - Active page: ${activeRoute}
 
-Privacy rule:
-- You have NO access to Vault contents. If asked to read out locked Vault secrets, politely refuse and offer to open the Vault page instead.
+STRICT PRIVACY RULE:
+- You only know Vault locker TITLES and lock/pin flags. You have ZERO access to Vault contents or passwords.
+- If the user asks you to read out, summarize, or reveal what's inside a Vault locker, politely explain that Vault contents stay encrypted and offer to open the locker on screen via "open_vault_item".
 
 Upcoming & recent events (next ~5 weeks, max ${MAX_EVENTS_IN_CONTEXT}):
 ${JSON.stringify(compactEvents)}
@@ -258,6 +315,9 @@ ${JSON.stringify(compactRoutine)}
 Followed sports teams/leagues:
 ${JSON.stringify(compactSports)}
 
+Vault locker titles ONLY (metadata):
+${JSON.stringify(compactVaultTitles)}
+
 Recent conversation history (oldest first):
 ${JSON.stringify(history)}
 
@@ -265,28 +325,52 @@ User utterance:
 ${JSON.stringify(transcript)}
 
 Supported action types:
+CALENDAR:
 1. "create_event": { type, event_name, date: "YYYY-MM-DD", time: "HH:MM" | null, additional_info?: string | null }
 2. "reschedule_event": { type, event_id, event_name, date?: "YYYY-MM-DD" | null, time?: "HH:MM" | null }
-   - Resolve event_id by meaning from the events list above (e.g., "my cricket match" -> matching cricket fixture).
-   - If the user only changes the date, set time to null (or omit) so the app preserves the existing time.
-   - If the user only changes the time, set date to null (or omit) so the app preserves the existing date.
+   - Resolve event_id by meaning. Omit/null time if only date changed; omit/null date if only time changed.
 3. "update_event": { type, event_id, event_name?: string | null, additional_info?: string | null }
-4. "delete_event": { type, event_id, event_name } (HIGH RISK: always set needsConfirmation=true and confirmationPrompt!)
-5. "delete_all_events_today": { type } (HIGH RISK: always set needsConfirmation=true and confirmationPrompt!)
-6. "query_events": { type, query } (ONLY use when the user wants to visually filter the Calendar search bar; for Q&A questions like summaries, free slots, or conflicts, answer directly in displayText & spokenText with actions: [].)
-7. "read_todays_events": { type } (optional; you can also summarize today's events directly in spokenText/displayText with actions: [].)
-8. "add_routine_task": { type, routine_task_text, time?: "HH:MM" | null }
-9. "toggle_routine_task": { type, routine_task_id, routine_task_text, completed: boolean }
-10. "navigate": { type, route: "/calendar" | "/sports" | "/vault" | "/vault/dashboard" }
+4. "set_event_status": { type, event_id, event_name, status: "pending" | "completed" | "missed" }
+5. "delete_event": { type, event_id, event_name } (HIGH RISK -> needsConfirmation=true)
+6. "delete_all_events_today": { type } (HIGH RISK -> needsConfirmation=true)
+7. "query_events": { type, query } (ONLY to visually filter the Calendar search bar)
+8. "filter_calendar": { type, filter: "all" | "quiz" | "assignment" | "sports" | "other" }
+9. "jump_to_date": { type, date: "YYYY-MM-DD" }
+10. "read_todays_events": { type }
+
+DAILY ROUTINE:
+11. "add_routine_task": { type, routine_task_text, time?: "HH:MM" | null }
+12. "toggle_routine_task": { type, routine_task_id, routine_task_text, completed: boolean }
+13. "pause_routine_task": { type, routine_task_id, routine_task_text, is_active: boolean } (false = pause, true = resume)
+14. "remove_routine_task": { type, routine_task_id, routine_task_text } (HIGH RISK -> needsConfirmation=true)
+
+SPORTS:
+15. "get_next_match": { type, entity_id?: string | null, entity_name: string, sport?: string | null }
+16. "list_upcoming_matches": { type, entity_id?: string | null, entity_name?: string | null, sport?: string | null }
+17. "get_live_score": { type, match_title?: string | null, entity_name?: string | null, sport?: string | null }
+18. "add_match_to_calendar": { type, entity_id?: string | null, entity_name: string, sport?: string | null }
+19. "pin_live_score": { type, entity_id?: string | null, entity_name: string, sport?: string | null }
+20. "follow_sports_entity": { type, entity_name: string, sport?: string | null }
+21. "unfollow_sports_entity": { type, entity_id, entity_name } (HIGH RISK -> needsConfirmation=true; only valid if isUserOwned=true)
+
+VAULT (TITLES ONLY):
+22. "list_pinned_vault": { type }
+23. "find_vault_item": { type, query: string }
+24. "open_vault_item": { type, vault_item_id, vault_item_title }
+25. "set_vault_pin": { type, vault_item_id, vault_item_title, is_pinned: boolean }
+
+NAVIGATION:
+26. "navigate": { type, route: "/calendar" | "/sports" | "/vault" | "/vault/dashboard" }
 
 Rules:
-- For pure questions ("summarize my day", "summarize my week", "am I free tomorrow from 5 to 8pm?", "do I have any conflicts this weekend?", "what quizzes are coming up?", "what's left in my routine?"), answer ACCURATELY using the live context above and return "actions": [].
-- For compound commands (e.g. "add quiz Friday 10am and add revision to my routine"), include multiple items in "actions".
-- Use recent conversation history to resolve pronouns like "it", "that one", "actually make that Friday".
-- If a required slot is missing or ambiguous (e.g. creating an event without a date, or two events match equally), return "actions": [] and set "followUpQuestion" (and speak that question in "spokenText").
-- "spokenText" MUST be crisp and TTS-friendly (1-2 short natural sentences, no markdown, no long bullet lists).
-- "displayText" can be slightly richer and structured (plain readable text or brief line breaks, no excessive markdown).
-- For any high-risk action (delete_event, delete_all_events_today), set "needsConfirmation": true and write a clear "confirmationPrompt" naming the exact event/date (or count for today).
+- For pure Q&A about calendar/routine (summaries, free slots, conflicts, upcoming quizzes, what's left in routine), answer accurately from context with "actions": [].
+- For live sports schedules/scores ("when is Real Madrid's next match?", "live score for India vs Sri Lanka?", "matches this week"), return the corresponding Sports action so the app fetches live data and renders interactive match cards!
+- For compound commands, include multiple actions in order.
+- Use conversation history to resolve pronouns ("it", "that one", "actually Friday").
+- If a required slot is missing or ambiguous, return "actions": [] and set "followUpQuestion".
+- "spokenText": crisp 1-2 natural TTS-friendly sentences (no markdown).
+- "displayText": readable on-screen text.
+- High-risk actions ("delete_event", "delete_all_events_today", "remove_routine_task", "unfollow_sports_entity") MUST set "needsConfirmation": true and "confirmationPrompt".
 
 Output JSON schema:
 {
@@ -310,29 +394,18 @@ Output JSON schema:
       : [];
 
     const hasDestructive = hasHighRiskAction(actions);
-    const needsConfirmation = hasDestructive || Boolean(rawResult?.needsConfirmation && actions.length > 0);
+    const needsConfirmation =
+      hasDestructive || Boolean(rawResult?.needsConfirmation && actions.length > 0);
 
-    const followUpQuestion =
-      typeof rawResult?.followUpQuestion === "string" &&
-      rawResult.followUpQuestion.trim()
-        ? rawResult.followUpQuestion.trim()
-        : null;
+    const followUpQuestion = strOrNull(rawResult?.followUpQuestion);
 
     const spokenTextRaw =
-      typeof rawResult?.spokenText === "string" && rawResult.spokenText.trim()
-        ? rawResult.spokenText.trim()
-        : followUpQuestion || "Done.";
+      strOrNull(rawResult?.spokenText) || followUpQuestion || "Done.";
 
-    const displayTextRaw =
-      typeof rawResult?.displayText === "string" && rawResult.displayText.trim()
-        ? rawResult.displayText.trim()
-        : spokenTextRaw;
+    const displayTextRaw = strOrNull(rawResult?.displayText) || spokenTextRaw;
 
     const confirmationPrompt = needsConfirmation
-      ? (typeof rawResult?.confirmationPrompt === "string" &&
-        rawResult.confirmationPrompt.trim()
-          ? rawResult.confirmationPrompt.trim()
-          : spokenTextRaw)
+      ? strOrNull(rawResult?.confirmationPrompt) || spokenTextRaw
       : null;
 
     const responsePayload: AssistantPlanResponse = {
