@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth-context";
 import { useVoiceAssistantContext } from "@/components/voice-assistant-provider";
+import { VoiceAssistantCards } from "@/components/voice-assistant-cards";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -1228,6 +1229,14 @@ export default function Home() {
       onSearchQuery: (query) => {
         setSearchQuery(query);
       },
+      onFilterCalendar: (filter) => {
+        setActiveFilterTab(filter === "all" ? null : filter);
+      },
+      onJumpToDate: (dKey) => {
+        const target = parseDateKey(dKey);
+        setActiveMonth(new Date(target.getFullYear(), target.getMonth(), 1));
+        selectDate(target);
+      },
     });
     return () => registerBridge(null);
   }, [registerBridge, refreshEvents, refreshRoutineTasks]);
@@ -2214,6 +2223,9 @@ export default function Home() {
                           <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm whitespace-pre-line shadow-sm ${msg.role === "user" ? "bg-[#00A19B] text-white rounded-br-none" : "bg-[#f7f2ea] border border-[#17211f]/10 text-[#17211f] rounded-bl-none"}`}>
                             {msg.text}
                           </div>
+                          {msg.role === "system" && msg.cards && msg.cards.length > 0 && (
+                            <VoiceAssistantCards cards={msg.cards} />
+                          )}
                           {msg.role === "system" && (canUndoMsg || (msg.actionsSummary && msg.actionsSummary.length > 0)) && (
                             <div className="flex flex-wrap items-center gap-1.5 px-1">
                               {msg.actionsSummary?.map((summary, idx) => (
