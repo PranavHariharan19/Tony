@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { AssistantCard } from "@/lib/voice/types";
 
 export type VoiceChatMessageMeta = {
   spokenText?: string;
   undoId?: string;
   actionsSummary?: string[];
+  cards?: AssistantCard[];
 };
 
 export type VoiceChatMessage = {
@@ -15,6 +17,7 @@ export type VoiceChatMessage = {
   timestamp: string; // ISO string for clean serialization
   undoId?: string;
   actionsSummary?: string[];
+  cards?: AssistantCard[];
 };
 
 export type VoiceAssistantStatus = "idle" | "listening" | "thinking" | "speaking";
@@ -193,7 +196,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 export function createVoiceMessage(
   role: "user" | "system",
   text: string,
-  meta?: Pick<VoiceChatMessage, "undoId" | "actionsSummary">
+  meta?: Pick<VoiceChatMessage, "undoId" | "actionsSummary" | "cards">
 ): VoiceChatMessage {
   return {
     id: `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -204,6 +207,7 @@ export function createVoiceMessage(
     ...(meta?.actionsSummary && meta.actionsSummary.length > 0
       ? { actionsSummary: meta.actionsSummary }
       : {}),
+    ...(meta?.cards && meta.cards.length > 0 ? { cards: meta.cards } : {}),
   };
 }
 
@@ -511,6 +515,7 @@ export function useVoiceAssistant({
         createVoiceMessage("system", text, {
           undoId: meta?.undoId,
           actionsSummary: meta?.actionsSummary,
+          cards: meta?.cards,
         })
       );
 
