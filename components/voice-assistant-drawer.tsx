@@ -1,8 +1,20 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { useVoiceAssistantContext } from "@/components/voice-assistant-provider";
+import { VoiceAssistantCards } from "@/components/voice-assistant-cards";
+
+function getQuickChipsForRoute(pathname: string): string[] {
+  if (pathname.startsWith("/sports")) {
+    return ["Live scores", "Matches this week", "Next India match"];
+  }
+  if (pathname.startsWith("/vault")) {
+    return ["Pinned vault items", "Summarize today", "Check conflicts"];
+  }
+  return ["Summarize today", "Check conflicts", "Routine left"];
+}
 
 function attachClosedByFallback(dialog: HTMLDialogElement) {
   if ("closedBy" in HTMLDialogElement.prototype) return () => {};
@@ -35,6 +47,8 @@ function attachClosedByFallback(dialog: HTMLDialogElement) {
 
 export function VoiceAssistantDrawer() {
   const { user } = useAuth();
+  const pathname = usePathname();
+  const quickChips = getQuickChipsForRoute(pathname || "/calendar");
   const {
     messages,
     status,
@@ -234,8 +248,20 @@ export function VoiceAssistantDrawer() {
               </svg>
             </div>
             <p className="text-sm font-medium text-[#17211f]/75 max-w-[260px]">
-              I&apos;m listening. Ask me to read today&apos;s schedule, create, reschedule, delete, or find an event.
+              I&apos;m listening. Ask about your schedule, routine, live scores, or pinned Vault lockers.
             </p>
+            <div className="flex flex-wrap justify-center gap-1.5 pt-1 opacity-100">
+              {quickChips.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => void submitText(chip)}
+                  className="rounded-full border border-[#00A19B]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#00A19B] hover:bg-[#00A19B] hover:text-white transition-colors cursor-pointer"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           messages.map((msg) => {
@@ -258,6 +284,9 @@ export function VoiceAssistantDrawer() {
                 >
                   {msg.text}
                 </div>
+                {msg.role === "system" && msg.cards && msg.cards.length > 0 && (
+                  <VoiceAssistantCards cards={msg.cards} />
+                )}
                 {msg.role === "system" &&
                   (canUndoMsg || (msg.actionsSummary && msg.actionsSummary.length > 0)) && (
                     <div className="flex flex-wrap items-center gap-1.5 px-1">
@@ -346,6 +375,21 @@ export function VoiceAssistantDrawer() {
           >
             Stop speaking
           </button>
+        )}
+
+        {messages.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {quickChips.map((chip) => (
+              <button
+                key={`footer-${chip}`}
+                type="button"
+                onClick={() => void submitText(chip)}
+                className="rounded-full border border-[#17211f]/10 bg-white/80 px-2.5 py-1 text-[10px] font-semibold text-[#17211f]/70 hover:border-[#00A19B] hover:text-[#00A19B] transition-colors cursor-pointer"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
         )}
 
         <form
