@@ -101,30 +101,33 @@ flowchart LR
 
 ---
 
-## Phase 3 — Full Cross-App Voice Actions & Interactive Cards
+## Phase 3 — Full Cross-App Voice Actions & Interactive Cards *(Completed)*
 
 **Goal:** Control every core Tony workflow by voice, paired with crisp one-tap cards in chat.
 
 ### Action Coverage Matrix
 
-| Area | New Intents / Tools | Example Commands |
+| Area | Implemented Intents / Tools | Example Commands |
 |---|---|---|
-| **Calendar** | `create_event` (with category tag, notes, repeat), `update_event`, `reschedule_event`, `set_event_status`, `delete_event`, `filter_calendar`, `jump_to_date`, `find_free_slots`, `check_conflicts` | *"Add Physics quiz Friday 10am"*, *"Mark IICPC registration done"*, *"Filter calendar by sports"*, *"When am I free on Sunday?"* |
-| **Daily Routine** | `list_routine`, `add_routine_task`, `toggle_routine_task`, `pause_routine_task`, `remove_routine_task` | *"What's left in my routine?"*, *"Mark DSA practice done"*, *"Add 30 min reading to my routine"* |
+| **Calendar** | `create_event`, `update_event`, `reschedule_event`, `set_event_status`, `delete_event`, `delete_all_events_today`, `query_events`, `filter_calendar`, `jump_to_date`, `read_todays_events` *(free slots & conflict checks handled via Q&A)* | *"Add Physics quiz Friday 10am"*, *"Mark IICPC registration done"*, *"Filter calendar by sports"*, *"When am I free on Sunday?"* |
+| **Daily Routine** | `add_routine_task`, `toggle_routine_task`, `pause_routine_task`, `remove_routine_task` *(listing remaining handled via Q&A)* | *"What's left in my routine?"*, *"Mark DSA practice done"*, *"Add 30 min reading to my routine"*, *"Pause gym task"* |
 | **Sports** | `get_next_match`, `get_live_score`, `list_upcoming_matches`, `add_match_to_calendar`, `pin_live_score`, `follow_sports_entity`, `unfollow_sports_entity` | *"When is Real Madrid's next match?"*, *"What's the live score of India vs Sri Lanka?"*, *"Add India's next T20 to my calendar"*, *"Follow Lakers"* |
 | **Vault *(titles only)*** | `list_pinned_vault`, `find_vault_item`, `open_vault_item`, `set_vault_pin` | *"Open my Semester 6 timetable"*, *"Show pinned vault items"*, *"Pin API Keys to calendar"* |
 | **Navigation** | `navigate` | *"Go to Sports"*, *"Open Vault Dashboard"*, *"Take me back to today"* |
 
-### Interactive Chat Cards
-- Render compact typed cards below `displayText`:
-  - **Event card:** title, date/time, tag badge, `Mark Done`, `Reschedule`, `Undo`.
-  - **Match card:** teams, IST date/time, venue, live score badge (if live), `Add to Calendar`, `Pin Score`.
-  - **Routine list card:** remaining items with one-tap checkoffs.
-  - **Vault card:** title + lock/open badge + `Open` / `Pin` button (opens existing unlock modal for locked items).
-- Add **page-aware quick prompt chips** (e.g., `/calendar`: *Summarize today*, *Check conflicts*; `/sports`: *Live scores*, *Matches this week*; `/vault/dashboard`: *Pinned items*).
+### Completed Steps
+- [x] Extended assistant action types, risk tiers (`remove_routine_task`, `unfollow_sports_entity`), card types, and Undo records (`restore_vault_pin`, `unpin_live_score`) in `lib/voice/types.ts` and `lib/voice/use-voice-assistant.ts` (`1544bda`).
+- [x] Expanded `POST /api/assistant` with **title-only** Vault metadata, followed sports entity IDs, and all Phase 3 actions (`06a5db1`).
+- [x] Executed all Phase 3 cross-app actions + one-tap card handlers inside `components/voice-assistant-provider.tsx`, mounting `VaultItemViewerModal` globally for secure local unlock (`45826fd`).
+- [x] Built `components/voice-assistant-cards.tsx` and added page-aware quick prompt chips to `components/voice-assistant-drawer.tsx` (`7266b0c`):
+  - **Event card:** title, date/time, status badge, `Mark Done` / `Mark Pending` (plus message-level `Undo`).
+  - **Match card:** teams, date/time, venue, LIVE/score badge, `Add to Calendar`, `Pin Score`.
+  - **Routine card:** compact tasks with one-tap check/uncheck toggles.
+  - **Vault card:** title, `Locked`/`Open` badge, `Open` (launches existing unlock modal), `Pin` / `Unpin`.
+- [x] Wired `onFilterCalendar`, `onJumpToDate`, and inline `VoiceAssistantCards` in `app/calendar/page.tsx` (`44db441`).
 
 ### Done When
-- Every primary action in Calendar, Routine, Sports (including live scores & Follow), and Vault (title-level) can be triggered by voice without touching navigation menus.
+- [x] Every primary action in Calendar, Routine, Sports (including live scores & Follow), and Vault (title-level) can be triggered by voice without touching navigation menus.
 
 ---
 
