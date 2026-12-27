@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
-import { usePinnedMatches } from "@/lib/live-score-store";
+import { getEstimatedWindowSize, usePinnedMatches } from "@/lib/live-score-store";
 import { useVoiceAssistantContext } from "@/components/voice-assistant-provider";
 
 export function MobileVoiceFab() {
@@ -12,11 +13,35 @@ export function MobileVoiceFab() {
   const { isDrawerOpen, isListening, openDrawer, startListening, stopListening } =
     useVoiceAssistantContext();
 
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const update = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
   if (!user || pathname === "/" || isDrawerOpen) {
     return null;
   }
 
-  const liftAboveLiveScore = hasHydrated && pinnedMatches.length > 0;
+  // Only lift above the corner if a pinned window actually overlaps the bottom-right FAB zone
+  const liftAboveLiveScore =
+    hasHydrated &&
+    pinnedMatches.some((match) => {
+      if (!match.position || viewport.width === 0) {
+        return true;
+      }
+      const est = getEstimatedWindowSize(match.viewMode ?? "pill");
+      const winRight = match.position.x + est.width;
+      const winBottom = match.position.y + est.height;
+      const fabLeft = viewport.width - 96;
+      const fabTop = viewport.height - 96;
+      return winRight > fabLeft && winBottom > fabTop;
+    });
 
   const handlePress = () => {
     if (isListening) {
