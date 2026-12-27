@@ -131,23 +131,28 @@ flowchart LR
 
 ---
 
-## Phase 4 — Mobile PWA & Polish
+## Phase 4 — Mobile PWA & Polish *(Completed)*
 
 **Goal:** Make Tony effortless to use one-handed on a phone.
 
-### Steps
-1. **Floating push-to-talk button (mobile/PWA):**
-   - Thumb-friendly mic button in the bottom-right corner on mobile viewports, expanding cleanly into a bottom-sheet assistant overlay.
-2. **Audio & timing polish:**
-   - Optional subtle start/stop chimes (respecting mute state).
-   - Graceful error recovery for offline mode, microphone permission denial, and Gemini rate limits (friendly spoken + visual guidance).
-   - Handle rapid follow-up cancellation cleanly if the user taps away or types while speaking.
-3. **Optional future infrastructure upgrades:**
-   - **Plan 4 (Supabase `cached_fixtures` + GitHub Actions cron):** Makes voice queries like *"any matches this weekend across all my teams?"* instantaneous and protects free RapidAPI quotas.
-   - **Optional paid upgrades (only if ever needed):** Dedicated Whisper STT or neural TTS (e.g., ElevenLabs) — not required for the \$0 roadmap.
+### Completed Steps
+- [x] **Subtle Web Audio chimes helper** (`ee46899`):
+  - Created `lib/voice/audio-cues.ts` with lightweight rising/falling/error sine tones synthesized via `AudioContext` (zero external audio files, strictly respecting mute state).
+- [x] **Floating push-to-talk button (mobile/PWA) & bottom sheet** (`81eb83b`):
+  - Created `components/mobile-voice-fab.tsx` (hidden on desktop `xl+`, `/`, and when the drawer is open; lifts above `LiveScoreWidget` when matches are pinned).
+  - Updated `components/voice-assistant-drawer.tsx` to render as a safe-area-aware mobile bottom sheet with drag handle, keeping the side-drawer layout on `sm:`+.
+- [x] **Audio & timing polish + error recovery** (`1d83d59`):
+  - Wired start/stop/error chimes (gated by mute state).
+  - Added live `isOnline` detection with offline banner + friendly spoken/visual guidance.
+  - Added actionable messages for microphone permission denial, missing mic hardware, network failures, and Gemini `429`/quota limits.
+  - Cancelled pending follow-up timers and active TTS/listening cleanly when the user starts typing or dismisses the drawer.
+
+### Optional Future Infrastructure Upgrades *(Not Required for \$0 Roadmap)*
+- **Plan 4 (Supabase `cached_fixtures` + GitHub Actions cron):** Makes voice queries like *"any matches this weekend across all my teams?"* instantaneous and protects free RapidAPI quotas.
+- **Optional paid upgrades (only if ever needed):** Dedicated Whisper STT or neural TTS (e.g., ElevenLabs).
 
 ### Done When
-- Opening Tony as a PWA on mobile lets you speak, see live words, get a crisp 1–2 sentence answer + action card, and undo mistakes in under 2 seconds.
+- [x] Opening Tony as a PWA on mobile lets you speak from the floating mic, see live words, get a crisp 1–2 sentence answer + action card, and undo mistakes in under 2 seconds.
 
 ---
 
