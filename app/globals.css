@@ -656,3 +656,32 @@ dialog.vault-lightbox::backdrop {
   display: none;
 }
 
+@keyframes score-flash {
+  0% {
+    background-color: rgba(0, 161, 155, 0.28);
+    box-shadow: 0 0 0 3px rgba(0, 161, 155, 0.35);
+    transform: scale(1.02);
+  }
+  50% {
+    background-color: rgba(0, 161, 155, 0.14);
+    box-shadow: 0 0 0 2px rgba(0, 161, 155, 0.18);
+    transform: scale(1);
+  }
+  100% {
+    background-color: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 0 rgba(0, 161, 155, 0);
+    transform: scale(1);
+  }
+}
+
+.animate-score-flash {
+  animation: score-flash 1.4s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-score-flash {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(0, 161, 155, 0.45);
+  }
+}
+

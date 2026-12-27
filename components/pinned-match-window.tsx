@@ -31,6 +31,32 @@ export function PinnedMatchWindow({ match, index }: PinnedMatchWindowProps) {
   const [dragPos, setDragPos] = useState<PinnedWindowPosition | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isScoreFlashing, setIsScoreFlashing] = useState(false);
+  const prevScoreRef = useRef<string | null>(null);
+
+  const scoreDisplay =
+    match.summaryScore ||
+    (match.homeTeam?.score !== undefined && match.awayTeam?.score !== undefined
+      ? `${match.homeTeam.score} - ${match.awayTeam.score}`
+      : null);
+
+  // Trigger a visual #00A19B flash whenever a score changes (no audio alerts)
+  useEffect(() => {
+    if (!scoreDisplay) return;
+    if (prevScoreRef.current === null) {
+      prevScoreRef.current = scoreDisplay;
+      return;
+    }
+    if (prevScoreRef.current === scoreDisplay) return;
+    prevScoreRef.current = scoreDisplay;
+
+    const startTimer = window.setTimeout(() => setIsScoreFlashing(true), 0);
+    const stopTimer = window.setTimeout(() => setIsScoreFlashing(false), 1500);
+    return () => {
+      window.clearTimeout(startTimer);
+      window.clearTimeout(stopTimer);
+    };
+  }, [scoreDisplay]);
 
   const dragStateRef = useRef<{
     pointerId: number;
@@ -209,11 +235,6 @@ export function PinnedMatchWindow({ match, index }: PinnedMatchWindowProps) {
   };
 
   const isLive = Boolean(match.isLive);
-  const scoreDisplay =
-    match.summaryScore ||
-    (match.homeTeam?.score !== undefined && match.awayTeam?.score !== undefined
-      ? `${match.homeTeam.score} - ${match.awayTeam.score}`
-      : null);
 
   const windowStyle: React.CSSProperties = {
     left: `${currentPos.x}px`,
@@ -322,7 +343,13 @@ export function PinnedMatchWindow({ match, index }: PinnedMatchWindowProps) {
           </h4>
 
           {scoreDisplay ? (
-            <div className="flex items-center justify-center gap-3 rounded-2xl border border-[#17211f]/10 bg-white/85 px-3 py-3 transition-all">
+            <div
+              className={`flex items-center justify-center gap-3 rounded-2xl border px-3 py-3 transition-all ${
+                isScoreFlashing
+                  ? "animate-score-flash border-[#00A19B]"
+                  : "border-[#17211f]/10 bg-white/85"
+              }`}
+            >
               <div className="flex-1 min-w-0 text-center">
                 <p className="text-[11px] font-semibold text-[#17211f]/60 truncate">
                   {match.homeTeam?.name || "Home"}
@@ -406,7 +433,11 @@ export function PinnedMatchWindow({ match, index }: PinnedMatchWindowProps) {
         )}
 
         {scoreDisplay && (
-          <span className="rounded-md px-1 text-xs font-extrabold text-[#17211f] shrink-0">
+          <span
+            className={`rounded-md px-1.5 py-0.5 text-xs font-extrabold text-[#17211f] shrink-0 transition-all ${
+              isScoreFlashing ? "animate-score-flash ring-1 ring-[#00A19B]" : ""
+            }`}
+          >
             {scoreDisplay}
           </span>
         )}
