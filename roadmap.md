@@ -156,9 +156,52 @@ flowchart LR
 
 ---
 
+## Phase 5 — Floating Pinned Match Windows *(Planned)*
+
+**Goal:** Turn pinned matches into **independent, draggable, expandable live windows** styled in **Tony's warm cream theme** (`#f7f2ea` frosted glass, `#17211f` ink, `#00A19B` mint primary, `#D56B68` rose), with up to **5 simultaneous windows**, **visual score-change flash**, and **voice control** — **without audio alerts**.
+
+### Agreed Decisions
+- **Theme:** Tony's warm cream glass theme (`#f7f2ea`, `#00A19B`, `#17211f`, `#D56B68`) instead of the current dark `#17211f/95` ticker.
+- **Window limit:** Maximum **5** simultaneous pinned match windows.
+- **Alerts:** **Visual score-change flash only** (no audio/sound alerts).
+
+### Steps
+1. **Store & polling upgrade (`lib/live-score-store.ts`, `components/mobile-voice-fab.tsx`):**
+   - [ ] Upgrade each `PinnedMatch` entry with independent `position: { x, y }`, `viewMode` (`"pill" | "card" | "detailed"`), `zIndex`, and `isGhost` (optional translucent toggle).
+   - [ ] Raise pinned match cap from `3` → `5` with graceful migration for existing `localStorage` data.
+   - [ ] Add cascading default positions so newly pinned matches never stack invisibly on top of each other.
+   - [ ] Poll each pinned match independently (`35s` when live, `90s` when scheduled) and pause polling when `document.visibilityState === "hidden"`.
+   - [ ] Update `MobileVoiceFab` to lift upward only when a pinned window is resting near the bottom-right corner.
+2. **Draggable multi-window UI (`components/pinned-match-window.tsx`, `components/live-score-widget.tsx`):**
+   - [ ] Render an independent floating window per pinned match in Tony's `#f7f2ea` glass theme (supporting multiple expanded windows simultaneously).
+   - [ ] Implement Pointer Events dragging (`pointerdown` / `pointermove` / `pointerup` with `setPointerCapture` + `touch-action: none`) that persists position on drop and works on desktop + mobile PWA.
+   - [ ] Clamp coordinates inside the viewport on window resize so windows can never get lost off-screen.
+   - [ ] Bring clicked/dragged window to the front via per-window `zIndex`.
+   - [ ] Double-click drag grip (or tap snap icon) to reset a window to its default corner slot.
+   - [ ] Add compact **`Arrange`** / **`Minimize all`** controls when 2+ windows are open.
+3. **Expandable match details (`app/api/sports/live/route.ts` + detail tabs):**
+   - [ ] Add opt-in `?details=1` query param so routine polling stays lightweight while expanded `detailed` mode fetches richer data on demand.
+   - [ ] **Football (ESPN `/summary`):** league, kickoff time, stadium/city, attendance/referee (when available), key events timeline (goals, cards, subs), team stats (possession, shots, shots on target, corners, fouls), and optional lineups.
+   - [ ] **Cricket (Cricbuzz RapidAPI):** support **both innings** (`inngs1` + `inngs2`), toss/status, run rate, required rate, target, and on-demand mini-scorecard (cached `60s` to protect free quota).
+   - [ ] **Other ESPN sports (NBA, NFL, MLB, NHL, Tennis, MMA):** extend `/api/sports/live` beyond football/cricket for live scores, game clock/period, and venue.
+   - [ ] Render tabbed detail layout inside expanded windows: **`Overview`** · **`Timeline / Scorecard`** · **`Stats`**.
+4. **Visual polish & Voice control integration:**
+   - [ ] **Score-change flash:** trigger a brief `#00A19B` highlight pulse on the score whenever a goal, wicket, or point updates *(no audio alerts)*.
+   - [ ] **Voice control commands** (extending `lib/voice/types.ts`, `app/api/assistant/route.ts`, and `components/voice-assistant-provider.tsx`): support natural commands such as *"Expand the India match"*, *"Minimize all live scores"*, *"Show stats for Real Madrid"*, and *"Unpin Real Madrid"*.
+   - [ ] Optional UX extras: kickoff countdown & `"Updated Xs ago"` indicator, manual refresh spinner, translucent ghost mode toggle, and one-tap **`Add to Calendar`** (reusing `buildSportsTag` with duplicate check).
+
+### Done When
+- [ ] Up to 5 pinned match windows can be dragged anywhere on screen, stay persisted across reloads, and remain within viewport bounds on resize.
+- [ ] Multiple pinned windows can stay open simultaneously in `pill`, `card`, or `detailed` mode using Tony's warm cream theme.
+- [ ] Score changes flash visually without playing any sound alerts.
+- [ ] Voice commands can expand, minimize, inspect, arrange, and unpin match windows directly.
+
+---
+
 ## Recommended Implementation Order
 
-1. **Phase 1** (Global hook/drawer, interim transcripts, mute/barge-in, `en-IN`, Gemini audio fallback, `sessionStorage` history)
-2. **Phase 2** (`POST /api/assistant` with live context, `spokenText`/`displayText`, Q&A, Undo stack, risk-tiered confirmation)
-3. **Phase 3** (Routine, Sports, Vault title-only, Calendar status/tags/filters, Navigation, interactive cards)
-4. **Phase 4** (Mobile PWA push-to-talk sheet, chimes, offline/quota polish)
+1. **Phase 1** *(Completed)* — Global hook/drawer, interim transcripts, mute/barge-in, `en-IN`, Gemini audio fallback, `sessionStorage` history
+2. **Phase 2** *(Completed)* — `POST /api/assistant` with live context, `spokenText`/`displayText`, Q&A, Undo stack, risk-tiered confirmation
+3. **Phase 3** *(Completed)* — Routine, Sports, Vault title-only, Calendar status/tags/filters, Navigation, interactive cards
+4. **Phase 4** *(Completed)* — Mobile PWA push-to-talk sheet, chimes, offline/quota polish
+5. **Phase 5** *(Planned)* — Draggable multi-window pinned matches in Tony's theme (max 5), detailed match view, visual score-change flash (no audio alerts), and voice control
