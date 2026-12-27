@@ -156,9 +156,9 @@ flowchart LR
 
 ---
 
-## Phase 5 — Floating Pinned Match Windows *(Planned)*
+## Phase 5 — Draggable Multi-Window Pinned Matches Core *(Planned)*
 
-**Goal:** Turn pinned matches into **independent, draggable, expandable live windows** styled in **Tony's warm cream theme** (`#f7f2ea` frosted glass, `#17211f` ink, `#00A19B` mint primary, `#D56B68` rose), with up to **5 simultaneous windows**, **visual score-change flash**, and **voice control** — **without audio alerts**.
+**Goal:** Turn pinned matches into **independent, draggable floating windows** styled in **Tony's warm cream theme** (`#f7f2ea` frosted glass, `#17211f` ink, `#00A19B` mint primary, `#D56B68` rose), with up to **5 simultaneous windows** and a **visual score-change flash** — **no audio alerts**.
 
 ### Agreed Decisions
 - **Theme:** Tony's warm cream glass theme (`#f7f2ea`, `#00A19B`, `#17211f`, `#D56B68`) instead of the current dark `#17211f/95` ticker.
@@ -179,21 +179,38 @@ flowchart LR
    - [ ] Bring clicked/dragged window to the front via per-window `zIndex`.
    - [ ] Double-click drag grip (or tap snap icon) to reset a window to its default corner slot.
    - [ ] Add compact **`Arrange`** / **`Minimize all`** controls when 2+ windows are open.
-3. **Expandable match details (`app/api/sports/live/route.ts` + detail tabs):**
+3. **Visual score-change flash:**
+   - [ ] Trigger a brief `#00A19B` highlight pulse on the score whenever a goal, wicket, or point updates *(no audio alerts)*.
+
+### Done When
+- [ ] Up to 5 pinned match windows can be dragged anywhere on screen, stay persisted across reloads, and remain within viewport bounds on resize.
+- [ ] Multiple pinned windows can stay open simultaneously in `pill` or `card` mode using Tony's warm cream theme.
+- [ ] Score changes flash visually without playing any sound alerts.
+- [ ] Touch dragging on mobile PWA works smoothly without accidental scrolling glitches.
+
+---
+
+## Phase 6 — Rich Match Details, Extras & Voice Control *(Planned)*
+
+**Goal:** Expand any pinned match window into a rich live view across sports, add lightweight UX polish, and control floating windows by voice.
+
+### Steps
+1. **Rich live details API (`app/api/sports/live/route.ts`):**
    - [ ] Add opt-in `?details=1` query param so routine polling stays lightweight while expanded `detailed` mode fetches richer data on demand.
    - [ ] **Football (ESPN `/summary`):** league, kickoff time, stadium/city, attendance/referee (when available), key events timeline (goals, cards, subs), team stats (possession, shots, shots on target, corners, fouls), and optional lineups.
    - [ ] **Cricket (Cricbuzz RapidAPI):** support **both innings** (`inngs1` + `inngs2`), toss/status, run rate, required rate, target, and on-demand mini-scorecard (cached `60s` to protect free quota).
    - [ ] **Other ESPN sports (NBA, NFL, MLB, NHL, Tennis, MMA):** extend `/api/sports/live` beyond football/cricket for live scores, game clock/period, and venue.
-   - [ ] Render tabbed detail layout inside expanded windows: **`Overview`** · **`Timeline / Scorecard`** · **`Stats`**.
-4. **Visual polish & Voice control integration:**
-   - [ ] **Score-change flash:** trigger a brief `#00A19B` highlight pulse on the score whenever a goal, wicket, or point updates *(no audio alerts)*.
-   - [ ] **Voice control commands** (extending `lib/voice/types.ts`, `app/api/assistant/route.ts`, and `components/voice-assistant-provider.tsx`): support natural commands such as *"Expand the India match"*, *"Minimize all live scores"*, *"Show stats for Real Madrid"*, and *"Unpin Real Madrid"*.
-   - [ ] Optional UX extras: kickoff countdown & `"Updated Xs ago"` indicator, manual refresh spinner, translucent ghost mode toggle, and one-tap **`Add to Calendar`** (reusing `buildSportsTag` with duplicate check).
+2. **Detailed window tabs & UX extras (`components/pinned-match-window.tsx`):**
+   - [ ] Render tabbed detail layout when expanded to `detailed` mode: **`Overview`** · **`Timeline / Scorecard`** · **`Stats`** (with clean inner scrolling separate from the drag handle).
+   - [ ] Add kickoff countdown & `"Updated Xs ago"` freshness indicator with manual refresh spinner.
+   - [ ] Add translucent **ghost mode** toggle so users can peek at calendar cells underneath.
+   - [ ] Add one-tap **`Add to Calendar`** (reusing `buildSportsTag` with duplicate check).
+3. **Voice control integration (`lib/voice/types.ts`, `app/api/assistant/route.ts`, `components/voice-assistant-provider.tsx`):**
+   - [ ] Support natural commands such as *"Expand the India match"*, *"Minimize all live scores"*, *"Arrange pinned matches"*, *"Show stats for Real Madrid"*, and *"Unpin Real Madrid"*.
 
 ### Done When
-- [ ] Up to 5 pinned match windows can be dragged anywhere on screen, stay persisted across reloads, and remain within viewport bounds on resize.
-- [ ] Multiple pinned windows can stay open simultaneously in `pill`, `card`, or `detailed` mode using Tony's warm cream theme.
-- [ ] Score changes flash visually without playing any sound alerts.
+- [ ] Expanding any pinned match loads live details cleanly on demand without slowing background polling.
+- [ ] Football, cricket (both innings + scorecard when RapidAPI quota allows), and other ESPN sports display accurate `Overview`, `Timeline / Scorecard`, and `Stats` tabs.
 - [ ] Voice commands can expand, minimize, inspect, arrange, and unpin match windows directly.
 
 ---
@@ -204,4 +221,5 @@ flowchart LR
 2. **Phase 2** *(Completed)* — `POST /api/assistant` with live context, `spokenText`/`displayText`, Q&A, Undo stack, risk-tiered confirmation
 3. **Phase 3** *(Completed)* — Routine, Sports, Vault title-only, Calendar status/tags/filters, Navigation, interactive cards
 4. **Phase 4** *(Completed)* — Mobile PWA push-to-talk sheet, chimes, offline/quota polish
-5. **Phase 5** *(Planned)* — Draggable multi-window pinned matches in Tony's theme (max 5), detailed match view, visual score-change flash (no audio alerts), and voice control
+5. **Phase 5** *(Planned)* — Draggable multi-window pinned matches core in Tony's theme (max 5) + visual score-change flash (no audio alerts)
+6. **Phase 6** *(Planned)* — Rich live match details (`?details=1`), UX extras, and voice control for floating windows
