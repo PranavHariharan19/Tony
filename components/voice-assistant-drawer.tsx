@@ -58,6 +58,7 @@ export function VoiceAssistantDrawer() {
     isSpeaking,
     isRecordingAudio,
     isSpeechSupported,
+    isOnline,
     engine,
     setEngine,
     activeEngine,
@@ -241,6 +242,13 @@ export function VoiceAssistantDrawer() {
           </button>
         </div>
       </div>
+
+      {/* Offline banner */}
+      {!isOnline && (
+        <div className="mx-5 mt-2 rounded-xl border border-amber-600/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-900 shrink-0">
+          You&apos;re offline. Reconnect to use voice commands or AI replies.
+        </div>
+      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 min-h-0">

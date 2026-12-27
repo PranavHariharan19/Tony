@@ -70,6 +70,7 @@ interface VoiceAssistantContextValue {
   isSpeaking: boolean;
   isRecordingAudio: boolean;
   isSpeechSupported: boolean;
+  isOnline: boolean;
   engine: VoiceEngine;
   setEngine: (engine: VoiceEngine) => void;
   activeEngine: VoiceEngine;
@@ -1279,6 +1280,11 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         text: m.text,
       }));
 
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        reply("You're offline right now. Reconnect to the internet to ask Tony.");
+        return;
+      }
+
       const res = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1294,8 +1300,18 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         | null;
 
       if (!res.ok || !payload) {
+        const errMsg = payload?.error || "";
+        if (
+          res.status === 429 ||
+          /429|quota|rate limit|RESOURCE_EXHAUSTED/i.test(errMsg)
+        ) {
+          reply(
+            "Tony's free AI quota is busy right now. Please wait a few seconds and try again."
+          );
+          return;
+        }
         reply(
-          payload?.error || "Sorry, I couldn't process that command right now."
+          errMsg || "Sorry, I couldn't process that command right now."
         );
         return;
       }
@@ -1614,11 +1630,20 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   );
 
   const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
-  const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
-  const toggleDrawer = useCallback(
-    () => setIsDrawerOpen((prev) => !prev),
-    []
-  );
+  const closeDrawer = useCallback(() => {
+    voice.stopListening();
+    voice.stopSpeaking();
+    setIsDrawerOpen(false);
+  }, [voice]);
+  const toggleDrawer = useCallback(() => {
+    setIsDrawerOpen((prev) => {
+      if (prev) {
+        voice.stopListening();
+        voice.stopSpeaking();
+      }
+      return !prev;
+    });
+  }, [voice]);
 
   // Global keyboard shortcut: Alt+V or Cmd/Ctrl+K toggles the Assistant drawer
   useEffect(() => {
@@ -1653,6 +1678,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         isSpeaking: voice.isSpeaking,
         isRecordingAudio: voice.isRecordingAudio,
         isSpeechSupported: voice.isSpeechSupported,
+        isOnline: voice.isOnline,
         engine: voice.engine,
         setEngine: voice.setEngine,
         activeEngine: voice.activeEngine,

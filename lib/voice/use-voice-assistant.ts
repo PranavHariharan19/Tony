@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AssistantCard } from "@/lib/voice/types";
+import { playErrorChime, playStartChime, playStopChime } from "@/lib/voice/audio-cues";
 
 export type VoiceChatMessageMeta = {
   spokenText?: string;
@@ -140,6 +141,31 @@ function readSpeechSupportedSnapshot(): boolean {
   return getSpeechRecognitionCtor() !== null;
 }
 
+function subscribeOnline(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+}
+
+function readOnlineSnapshot(): boolean {
+  if (typeof navigator === "undefined") return true;
+  return navigator.onLine !== false;
+}
+
+function friendlyTranscribeError(rawMessage: string, status?: number): string {
+  if (status === 429 || /429|quota|rate limit|RESOURCE_EXHAUSTED/i.test(rawMessage)) {
+    return "Tony's free AI quota is busy right now. Please wait a few seconds and try again.";
+  }
+  if (/failed to fetch|network|offline/i.test(rawMessage)) {
+    return "You appear to be offline. Reconnect and try again.";
+  }
+  return rawMessage || "Audio transcription failed.";
+}
+
 function pickSupportedAudioMimeType(): string {
   if (typeof MediaRecorder === "undefined") return "audio/webm";
   const candidates = [
@@ -257,6 +283,7 @@ export function useVoiceAssistant({
   const language = useSyncExternalStore(subscribePrefs, readLangSnapshot, () => "en-IN" as VoiceLanguage);
   const engine = useSyncExternalStore(subscribePrefs, readEngineSnapshot, () => "browser" as VoiceEngine);
   const isSpeechSupported = useSyncExternalStore(subscribePrefs, readSpeechSupportedSnapshot, () => true);
+  const isOnline = useSyncExternalStore(subscribeOnline, readOnlineSnapshot, () => true);
 
   const activeEngine: VoiceEngine =
     !isSpeechSupported || engine === "gemini" ? "gemini" : "browser";
@@ -345,6 +372,24 @@ export function useVoiceAssistant({
     }
   }, []);
 
+  const setInputTextWithCancel = useCallback(
+    (value: string) => {
+      // Cancel pending follow-up timer / TTS if the user starts typing mid-reply
+      if (value.length > 0) {
+        clearExpectReplyTimer();
+        if (typeof window !== "undefined" && "speechSynthesis" in window && activeUtteranceRef.current) {
+          activeUtteranceRef.current.onend = null;
+          activeUtteranceRef.current.onerror = null;
+          activeUtteranceRef.current = null;
+          window.speechSynthesis.cancel();
+          setStatus((curr) => (curr === "speaking" ? "idle" : curr));
+        }
+      }
+      setInputText(value);
+    },
+    [clearExpectReplyTimer]
+  );
+
   const stopSpeaking = useCallback(() => {
     clearExpectReplyTimer();
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -367,6 +412,7 @@ export function useVoiceAssistant({
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       try {
+        playStopChime(isMutedRef.current);
         recorder.stop();
       } catch {
         cleanupMediaStream();
@@ -379,11 +425,17 @@ export function useVoiceAssistant({
   }, [cleanupMediaStream]);
 
   const startGeminiRecording = useCallback(async () => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      playErrorChime(isMutedRef.current);
+      setError("You're offline. Voice commands need an internet connection.");
+      return false;
+    }
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === "undefined"
     ) {
+      playErrorChime(isMutedRef.current);
       setError("Audio recording is not supported in this browser.");
       return false;
     }
@@ -436,39 +488,46 @@ export function useVoiceAssistant({
           });
           const payload = await res.json().catch(() => ({}));
           if (!res.ok) {
-            throw new Error(payload?.error || "Failed to transcribe audio.");
+            throw new Error(friendlyTranscribeError(payload?.error || "", res.status));
           }
           const transcript =
             typeof payload?.transcript === "string"
               ? payload.transcript.trim()
               : "";
           if (!transcript) {
+            playErrorChime(isMutedRef.current);
             setStatus("idle");
             setError("I couldn't hear a clear command. Try again.");
             return;
           }
           await runCommandRef.current(transcript);
         } catch (err) {
+          playErrorChime(isMutedRef.current);
           setStatus("idle");
           setError(
-            err instanceof Error ? err.message : "Audio transcription failed."
+            friendlyTranscribeError(
+              err instanceof Error ? err.message : "Audio transcription failed."
+            )
           );
         }
       };
 
       recorder.onerror = () => {
         cleanupMediaStream();
+        playErrorChime(isMutedRef.current);
         setStatus("idle");
         setError("Microphone recording error.");
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start();
+      playStartChime(isMutedRef.current);
       setIsRecordingAudio(true);
       setStatus("listening");
 
       recordStopTimerRef.current = window.setTimeout(() => {
         if (mediaRecorderRef.current?.state === "recording") {
+          playStopChime(isMutedRef.current);
           mediaRecorderRef.current.stop();
         }
       }, MAX_RECORDING_MS);
@@ -476,10 +535,11 @@ export function useVoiceAssistant({
       return true;
     } catch (err) {
       cleanupMediaStream();
+      playErrorChime(isMutedRef.current);
       setStatus("idle");
       setError(
-        err instanceof Error && /denied|permission/i.test(err.message)
-          ? "Microphone permission denied."
+        err instanceof Error && /denied|permission|notallowed/i.test(err.message)
+          ? "Microphone access is blocked. Allow mic permission in your browser settings and try again."
           : "Could not access the microphone."
       );
       return false;
@@ -487,6 +547,11 @@ export function useVoiceAssistant({
   }, [cleanupMediaStream, stopSpeaking]);
 
   const startListening = useCallback(() => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      playErrorChime(isMutedRef.current);
+      setError("You're offline. Voice commands need an internet connection.");
+      return false;
+    }
     if (activeEngineRef.current === "gemini") {
       void startGeminiRecording();
       return true;
@@ -644,6 +709,7 @@ export function useVoiceAssistant({
     recognition.lang = languageRef.current;
 
     recognition.onstart = () => {
+      playStartChime(isMutedRef.current);
       setInterimTranscript("");
       setStatus("listening");
     };
@@ -662,6 +728,7 @@ export function useVoiceAssistant({
       }
 
       if (finalText.trim()) {
+        playStopChime(isMutedRef.current);
         setInterimTranscript("");
         setStatus("idle");
         void runCommand(finalText);
@@ -673,7 +740,19 @@ export function useVoiceAssistant({
     recognition.onerror = (event) => {
       setInterimTranscript("");
       setStatus((curr) => (curr === "listening" ? "idle" : curr));
-      if (event?.error && event.error !== "no-speech" && event.error !== "aborted") {
+      if (!event?.error || event.error === "no-speech" || event.error === "aborted") {
+        return;
+      }
+      playErrorChime(isMutedRef.current);
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        setError(
+          "Microphone access is blocked. Allow mic permission in your browser settings and try again."
+        );
+      } else if (event.error === "network") {
+        setError("Network error during speech recognition. Try switching to HD mode or checking your connection.");
+      } else if (event.error === "audio-capture") {
+        setError("No microphone was detected on this device.");
+      } else {
         setError(`Microphone error: ${event.error}`);
       }
     };
@@ -714,6 +793,7 @@ export function useVoiceAssistant({
     isSpeaking: status === "speaking",
     isRecordingAudio,
     isSpeechSupported,
+    isOnline,
     engine,
     setEngine,
     activeEngine,
@@ -722,7 +802,7 @@ export function useVoiceAssistant({
     language,
     setLanguage,
     inputText,
-    setInputText,
+    setInputText: setInputTextWithCancel,
     error,
     setError,
     reply,
