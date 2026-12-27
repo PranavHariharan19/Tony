@@ -5,6 +5,7 @@ import LiveScoreWidget from "@/components/live-score-widget";
 import KeyboardNavigation from "@/components/keyboard-navigation";
 import { VoiceAssistantProvider } from "@/components/voice-assistant-provider";
 import { VoiceAssistantDrawer } from "@/components/voice-assistant-drawer";
+import { MobileVoiceFab } from "@/components/mobile-voice-fab";
 
 export const metadata: Metadata = {
   title: "Tony",
@@ -44,6 +45,7 @@ export default function RootLayout({
             <KeyboardNavigation />
             {children}
             <VoiceAssistantDrawer />
+            <MobileVoiceFab />
             <LiveScoreWidget />
           </VoiceAssistantProvider>
         </AuthProvider>

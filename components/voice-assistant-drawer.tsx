@@ -129,8 +129,13 @@ export function VoiceAssistantDrawer() {
         }
         closeDrawer();
       }}
-      className="vault-modal m-0 ml-auto h-dvh max-h-dvh w-full max-w-md border-l border-[#17211f]/10 bg-[#f7f2ea] p-0 text-[#17211f] shadow-2xl open:flex open:flex-col backdrop:bg-black/35 backdrop:backdrop-blur-xs"
+      className="vault-modal m-0 mt-auto max-h-[85dvh] w-full rounded-t-3xl border-t border-[#17211f]/10 bg-[#f7f2ea] p-0 pb-[env(safe-area-inset-bottom)] text-[#17211f] shadow-2xl open:flex open:flex-col backdrop:bg-black/35 backdrop:backdrop-blur-xs sm:mt-0 sm:ml-auto sm:h-dvh sm:max-h-dvh sm:max-w-md sm:rounded-none sm:border-t-0 sm:border-l sm:pb-0"
     >
+      {/* Mobile sheet handle */}
+      <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0" aria-hidden="true">
+        <span className="h-1 w-10 rounded-full bg-[#17211f]/20" />
+      </div>
+
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-[#17211f]/10 px-5 py-4 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
