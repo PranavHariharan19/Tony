@@ -156,7 +156,7 @@ flowchart LR
 
 ---
 
-## Phase 5 — Draggable Multi-Window Pinned Matches Core *(Planned)*
+## Phase 5 — Draggable Multi-Window Pinned Matches Core *(Completed)*
 
 **Goal:** Turn pinned matches into **independent, draggable floating windows** styled in **Tony's warm cream theme** (`#f7f2ea` frosted glass, `#17211f` ink, `#00A19B` mint primary, `#D56B68` rose), with up to **5 simultaneous windows** and a **visual score-change flash** — **no audio alerts**.
 
@@ -165,28 +165,23 @@ flowchart LR
 - **Window limit:** Maximum **5** simultaneous pinned match windows.
 - **Alerts:** **Visual score-change flash only** (no audio/sound alerts).
 
-### Steps
-1. **Store & polling upgrade (`lib/live-score-store.ts`, `components/mobile-voice-fab.tsx`):**
-   - [ ] Upgrade each `PinnedMatch` entry with independent `position: { x, y }`, `viewMode` (`"pill" | "card" | "detailed"`), `zIndex`, and `isGhost` (optional translucent toggle).
-   - [ ] Raise pinned match cap from `3` → `5` with graceful migration for existing `localStorage` data.
-   - [ ] Add cascading default positions so newly pinned matches never stack invisibly on top of each other.
-   - [ ] Poll each pinned match independently (`35s` when live, `90s` when scheduled) and pause polling when `document.visibilityState === "hidden"`.
-   - [ ] Update `MobileVoiceFab` to lift upward only when a pinned window is resting near the bottom-right corner.
-2. **Draggable multi-window UI (`components/pinned-match-window.tsx`, `components/live-score-widget.tsx`):**
-   - [ ] Render an independent floating window per pinned match in Tony's `#f7f2ea` glass theme (supporting multiple expanded windows simultaneously).
-   - [ ] Implement Pointer Events dragging (`pointerdown` / `pointermove` / `pointerup` with `setPointerCapture` + `touch-action: none`) that persists position on drop and works on desktop + mobile PWA.
-   - [ ] Clamp coordinates inside the viewport on window resize so windows can never get lost off-screen.
-   - [ ] Bring clicked/dragged window to the front via per-window `zIndex`.
-   - [ ] Double-click drag grip (or tap snap icon) to reset a window to its default corner slot.
-   - [ ] Add compact **`Arrange`** / **`Minimize all`** controls when 2+ windows are open.
-3. **Visual score-change flash:**
-   - [ ] Trigger a brief `#00A19B` highlight pulse on the score whenever a goal, wicket, or point updates *(no audio alerts)*.
+### Completed Steps
+- [x] **Store & polling upgrade** (`c210a80`, `47e05e6`):
+  - Upgraded each `PinnedMatch` with independent `position`, `viewMode` (`"pill" | "card" | "detailed"`), `zIndex`, and `isGhost` inside `lib/live-score-store.ts`.
+  - Raised pinned match cap from `3` → `5` with `localStorage` v2 migration and cascading default positions.
+  - Polled each pinned match independently (`35s` live / `90s` scheduled) and paused polling when `document.visibilityState === "hidden"`.
+  - Updated `components/mobile-voice-fab.tsx` to lift upward only when a pinned window rests near the bottom-right corner.
+- [x] **Draggable multi-window UI** (`47e05e6`):
+  - Created `components/pinned-match-window.tsx` and updated `components/live-score-widget.tsx` in Tony's `#f7f2ea` glass theme (supporting multiple expanded windows simultaneously).
+  - Implemented Pointer Events dragging (`setPointerCapture` + `touch-action: none`), viewport resize clamping, bring-to-front `zIndex`, double-click/snap-reset button, and `Arrange` / `Minimize all` controls.
+- [x] **Visual score-change flash** (`6969b82`):
+  - Added `.animate-score-flash` in `app/globals.css` (respecting `prefers-reduced-motion`) and wired visual `#00A19B` highlight pulses on score changes inside `components/pinned-match-window.tsx` *(no audio alerts)*.
 
 ### Done When
-- [ ] Up to 5 pinned match windows can be dragged anywhere on screen, stay persisted across reloads, and remain within viewport bounds on resize.
-- [ ] Multiple pinned windows can stay open simultaneously in `pill` or `card` mode using Tony's warm cream theme.
-- [ ] Score changes flash visually without playing any sound alerts.
-- [ ] Touch dragging on mobile PWA works smoothly without accidental scrolling glitches.
+- [x] Up to 5 pinned match windows can be dragged anywhere on screen, stay persisted across reloads, and remain within viewport bounds on resize.
+- [x] Multiple pinned windows can stay open simultaneously in `pill` or `card` mode using Tony's warm cream theme.
+- [x] Score changes flash visually without playing any sound alerts.
+- [x] Touch dragging on mobile PWA works cleanly with `touch-action: none`.
 
 ---
 
@@ -277,7 +272,7 @@ flowchart LR
 2. **Phase 2** *(Completed)* — `POST /api/assistant` with live context, `spokenText`/`displayText`, Q&A, Undo stack, risk-tiered confirmation
 3. **Phase 3** *(Completed)* — Routine, Sports, Vault title-only, Calendar status/tags/filters, Navigation, interactive cards
 4. **Phase 4** *(Completed)* — Mobile PWA push-to-talk sheet, chimes, offline/quota polish
-5. **Phase 5** *(Planned)* — Draggable multi-window pinned matches core in Tony's theme (max 5) + visual score-change flash (no audio alerts)
+5. **Phase 5** *(Completed)* — Draggable multi-window pinned matches core in Tony's theme (max 5) + visual score-change flash (no audio alerts)
 6. **Phase 6** *(Planned)* — Rich live match details (`?details=1`), UX extras, and voice control for floating windows
 7. **Phase 7** *(Planned)* — Vault v4 encrypted schema, `checklist`, and `links` lockers end-to-end
 8. **Phase 8** *(Planned)* — Structured `table` ledger and `multi` smart-combo locker composer
