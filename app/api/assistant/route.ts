@@ -10,6 +10,7 @@ import {
   type AssistantPlanResponse,
   type CalendarFilterValue,
   type EventStatusValue,
+  type PinnedWindowOperation,
 } from "@/lib/voice/types";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,15 @@ const ALLOWED_STATUSES = new Set<EventStatusValue>([
   "pending",
   "completed",
   "missed",
+]);
+
+const ALLOWED_WINDOW_OPS = new Set<PinnedWindowOperation>([
+  "expand",
+  "detail",
+  "minimize",
+  "minimize_all",
+  "arrange",
+  "unpin",
 ]);
 
 async function getSupabaseServerClient() {
@@ -120,6 +130,14 @@ function normalizeAction(raw: unknown): AssistantAction | null {
     ? (statusRaw as EventStatusValue)
     : null;
 
+  const winOpRaw =
+    typeof rec.window_operation === "string"
+      ? rec.window_operation.trim().toLowerCase()
+      : "";
+  const window_operation = ALLOWED_WINDOW_OPS.has(winOpRaw as PinnedWindowOperation)
+    ? (winOpRaw as PinnedWindowOperation)
+    : null;
+
   return {
     type: rawType as AssistantActionType,
     event_id:
@@ -145,6 +163,7 @@ function normalizeAction(raw: unknown): AssistantAction | null {
     sport: strOrNull(rec.sport),
     match_title: strOrNull(rec.match_title),
     venue: strOrNull(rec.venue),
+    window_operation,
     vault_item_id: strOrNull(rec.vault_item_id),
     vault_item_title: strOrNull(rec.vault_item_title),
     is_pinned: typeof rec.is_pinned === "boolean" ? rec.is_pinned : null,
@@ -188,6 +207,17 @@ export async function POST(request: Request) {
         ? body.route
         : "/calendar";
     const history = sanitizeHistory(body?.history);
+    const pinnedWindows = Array.isArray(body?.pinnedWindows)
+      ? body.pinnedWindows.slice(0, 5).map((w: unknown) => {
+          const item = (w && typeof w === "object" ? w : {}) as Record<string, unknown>;
+          return {
+            id: typeof item.id === "string" ? item.id.slice(0, 80) : "",
+            title: typeof item.title === "string" ? item.title.slice(0, 120) : "",
+            sport: typeof item.sport === "string" ? item.sport.slice(0, 32) : "",
+            viewMode: typeof item.viewMode === "string" ? item.viewMode : "pill",
+          };
+        }).filter((w: { id: string; title: string }) => w.id && w.title)
+      : [];
 
     const now = new Date();
     const todayIST = getDateKeyIST(now);
@@ -315,6 +345,9 @@ ${JSON.stringify(compactRoutine)}
 Followed sports teams/leagues:
 ${JSON.stringify(compactSports)}
 
+Currently pinned match windows (floating on screen):
+${JSON.stringify(pinnedWindows)}
+
 Vault locker titles ONLY (metadata):
 ${JSON.stringify(compactVaultTitles)}
 
@@ -361,6 +394,10 @@ VAULT (TITLES ONLY):
 
 NAVIGATION:
 26. "navigate": { type, route: "/calendar" | "/sports" | "/vault" | "/vault/dashboard" }
+
+PINNED MATCH WINDOWS:
+27. "control_pinned_window": { type, window_operation: "expand" | "detail" | "minimize" | "minimize_all" | "arrange" | "unpin", match_title?: string | null, entity_name?: string | null }
+    - Use "expand" for card view, "detail" for detailed stats/timeline/scorecard view, "minimize" to collapse one match to a pill, "minimize_all" to collapse all, "arrange" to tile windows neatly, and "unpin" to close/remove a pinned match window.
 
 Rules:
 - For pure Q&A about calendar/routine (summaries, free slots, conflicts, upcoming quizzes, what's left in routine), answer accurately from context with "actions": [].

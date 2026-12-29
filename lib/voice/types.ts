@@ -1,5 +1,12 @@
 export type CalendarFilterValue = "quiz" | "assignment" | "sports" | "other" | "all";
 export type EventStatusValue = "pending" | "completed" | "missed";
+export type PinnedWindowOperation =
+  | "expand"
+  | "detail"
+  | "minimize"
+  | "minimize_all"
+  | "arrange"
+  | "unpin";
 
 export type AssistantActionType =
   | "create_event"
@@ -21,6 +28,7 @@ export type AssistantActionType =
   | "list_upcoming_matches"
   | "add_match_to_calendar"
   | "pin_live_score"
+  | "control_pinned_window"
   | "follow_sports_entity"
   | "unfollow_sports_entity"
   | "list_pinned_vault"
@@ -49,6 +57,7 @@ export const ALLOWED_ASSISTANT_ACTIONS = new Set<AssistantActionType>([
   "list_upcoming_matches",
   "add_match_to_calendar",
   "pin_live_score",
+  "control_pinned_window",
   "follow_sports_entity",
   "unfollow_sports_entity",
   "list_pinned_vault",
@@ -90,6 +99,7 @@ export interface AssistantAction {
   sport?: string | null;
   match_title?: string | null;
   venue?: string | null;
+  window_operation?: PinnedWindowOperation | null;
   /** Vault metadata fields (TITLES ONLY - never secret content!) */
   vault_item_id?: string | null;
   vault_item_title?: string | null;

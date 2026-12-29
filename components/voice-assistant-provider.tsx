@@ -1115,6 +1115,54 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
             createdAt,
           });
           summaries.push(`${nextPinned ? "Pinned" : "Unpinned"} "${target.title}"`);
+        } else if (action.type === "control_pinned_window" && action.window_operation) {
+          const store = useLiveScoreStore.getState();
+          const op = action.window_operation;
+          if (op === "minimize_all") {
+            store.minimizeAllWindows();
+            summaries.push("Minimized all pinned matches");
+            spokenOverride = "Minimized all pinned match windows.";
+          } else if (op === "arrange") {
+            if (typeof window !== "undefined") {
+              store.arrangeWindows(window.innerWidth, window.innerHeight);
+            }
+            summaries.push("Arranged pinned matches");
+            spokenOverride = "Arranged your pinned match windows.";
+          } else {
+            const needle = (action.match_title || action.entity_name || "").trim().toLowerCase();
+            const target = needle
+              ? store.pinnedMatches.find(
+                  (m) =>
+                    m.title.toLowerCase().includes(needle) ||
+                    (m.entityName || "").toLowerCase().includes(needle)
+                )
+              : store.pinnedMatches[0];
+            if (!target) {
+              errors.push(
+                needle
+                  ? `No pinned match matched "${action.match_title || action.entity_name}".`
+                  : "There are no pinned matches right now."
+              );
+              continue;
+            }
+            if (op === "unpin") {
+              store.unpinMatch(target.id);
+              summaries.push(`Unpinned "${target.title}"`);
+              spokenOverride = `Unpinned ${target.title}.`;
+            } else if (op === "expand") {
+              store.setWindowViewMode(target.id, "card");
+              summaries.push(`Expanded "${target.title}"`);
+              spokenOverride = `Expanded ${target.title}.`;
+            } else if (op === "detail") {
+              store.setWindowViewMode(target.id, "detailed");
+              summaries.push(`Opened details for "${target.title}"`);
+              spokenOverride = `Showing details for ${target.title}.`;
+            } else if (op === "minimize") {
+              store.setWindowViewMode(target.id, "pill");
+              summaries.push(`Minimized "${target.title}"`);
+              spokenOverride = `Minimized ${target.title}.`;
+            }
+          }
         } else if (action.type === "navigate" && action.route) {
           if (pathname !== action.route) {
             router.push(action.route);
@@ -1285,6 +1333,13 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const pinnedWindows = useLiveScoreStore.getState().pinnedMatches.map((m) => ({
+        id: m.id,
+        title: m.title,
+        sport: m.sport || "",
+        viewMode: m.viewMode ?? "pill",
+      }));
+
       const res = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1292,6 +1347,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           transcript,
           route: pathname,
           history: recentHistory,
+          pinnedWindows,
         }),
       });
 
