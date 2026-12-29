@@ -185,28 +185,26 @@ flowchart LR
 
 ---
 
-## Phase 6 — Rich Match Details, Extras & Voice Control *(Planned)*
+## Phase 6 — Rich Match Details, Extras & Voice Control *(Completed)*
 
 **Goal:** Expand any pinned match window into a rich live view across sports, add lightweight UX polish, and control floating windows by voice.
 
-### Steps
-1. **Rich live details API (`app/api/sports/live/route.ts`):**
-   - [ ] Add opt-in `?details=1` query param so routine polling stays lightweight while expanded `detailed` mode fetches richer data on demand.
-   - [ ] **Football (ESPN `/summary`):** league, kickoff time, stadium/city, attendance/referee (when available), key events timeline (goals, cards, subs), team stats (possession, shots, shots on target, corners, fouls), and optional lineups.
-   - [ ] **Cricket (Cricbuzz RapidAPI):** support **both innings** (`inngs1` + `inngs2`), toss/status, run rate, required rate, target, and on-demand mini-scorecard (cached `60s` to protect free quota).
-   - [ ] **Other ESPN sports (NBA, NFL, MLB, NHL, Tennis, MMA):** extend `/api/sports/live` beyond football/cricket for live scores, game clock/period, and venue.
-2. **Detailed window tabs & UX extras (`components/pinned-match-window.tsx`):**
-   - [ ] Render tabbed detail layout when expanded to `detailed` mode: **`Overview`** · **`Timeline / Scorecard`** · **`Stats`** (with clean inner scrolling separate from the drag handle).
-   - [ ] Add kickoff countdown & `"Updated Xs ago"` freshness indicator with manual refresh spinner.
-   - [ ] Add translucent **ghost mode** toggle so users can peek at calendar cells underneath.
-   - [ ] Add one-tap **`Add to Calendar`** (reusing `buildSportsTag` with duplicate check).
-3. **Voice control integration (`lib/voice/types.ts`, `app/api/assistant/route.ts`, `components/voice-assistant-provider.tsx`):**
-   - [ ] Support natural commands such as *"Expand the India match"*, *"Minimize all live scores"*, *"Arrange pinned matches"*, *"Show stats for Real Madrid"*, and *"Unpin Real Madrid"*.
+### Completed Steps
+- [x] **Rich live details API (`lib/sports-live-types.ts`, `app/api/sports/live/route.ts`)** (`3266488`):
+  - Added opt-in `?details=1` query param so routine polling stays lightweight while expanded `detailed` mode fetches richer data on demand.
+  - **Football (ESPN `/summary`):** league, kickoff time, stadium/city, attendance/referee, key events timeline, team stats, and optional starting lineups.
+  - **Cricket (Cricbuzz RapidAPI):** supports **both innings** (`inngs1` + `inngs2`), toss, run rate, required rate, and on-demand mini-scorecard (cached `60s`).
+  - **Other ESPN sports (NBA, NFL, MLB, NHL, MMA, Tennis):** extended `/api/sports/live` for live scores, game clock/period, venue, and stats.
+- [x] **Detailed window tabs & UX extras (`components/pinned-match-window.tsx`)** (`3795d88`):
+  - Added tabbed detail view when expanded to `detailed` mode: **`Overview`** · **`Timeline / Scorecard`** · **`Stats`** with independent inner scroll.
+  - Added kickoff countdown, `"Updated Xs ago"` freshness indicator with manual refresh spinner, translucent **ghost mode** toggle, and one-tap **`+ Calendar`** button (reusing `buildSportsTag` with duplicate check).
+- [x] **Voice control integration (`lib/voice/types.ts`, `app/api/assistant/route.ts`, `components/voice-assistant-provider.tsx`)** (`2339595`):
+  - Added `control_pinned_window` action supporting `"expand"`, `"detail"`, `"minimize"`, `"minimize_all"`, `"arrange"`, and `"unpin"` using live `pinnedWindows` metadata sent from the client.
 
 ### Done When
-- [ ] Expanding any pinned match loads live details cleanly on demand without slowing background polling.
-- [ ] Football, cricket (both innings + scorecard when RapidAPI quota allows), and other ESPN sports display accurate `Overview`, `Timeline / Scorecard`, and `Stats` tabs.
-- [ ] Voice commands can expand, minimize, inspect, arrange, and unpin match windows directly.
+- [x] Expanding any pinned match loads live details on demand without slowing background polling.
+- [x] Football, cricket (both innings + scorecard when RapidAPI quota allows), and other ESPN sports display `Overview`, `Timeline / Scorecard`, and `Stats` tabs.
+- [x] Voice commands can expand, minimize, inspect, arrange, and unpin match windows directly.
 
 ---
 
@@ -273,6 +271,6 @@ flowchart LR
 3. **Phase 3** *(Completed)* — Routine, Sports, Vault title-only, Calendar status/tags/filters, Navigation, interactive cards
 4. **Phase 4** *(Completed)* — Mobile PWA push-to-talk sheet, chimes, offline/quota polish
 5. **Phase 5** *(Completed)* — Draggable multi-window pinned matches core in Tony's theme (max 5) + visual score-change flash (no audio alerts)
-6. **Phase 6** *(Planned)* — Rich live match details (`?details=1`), UX extras, and voice control for floating windows
+6. **Phase 6** *(Completed)* — Rich live match details (`?details=1`), UX extras, and voice control for floating windows
 7. **Phase 7** *(Planned)* — Vault v4 encrypted schema, `checklist`, and `links` lockers end-to-end
 8. **Phase 8** *(Planned)* — Structured `table` ledger and `multi` smart-combo locker composer
