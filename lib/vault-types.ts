@@ -1,4 +1,29 @@
-export type VaultCategory = "note" | "receipt" | "media" | "document" | "timeline";
+export type VaultCategory =
+  | "note"
+  | "receipt"
+  | "media"
+  | "document"
+  | "timeline"
+  | "checklist"
+  | "links";
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  checked: boolean;
+  dueDate?: string; // YYYY-MM-DD optional
+  group?: string;
+  createdAt: string;
+}
+
+export interface BookmarkEntry {
+  id: string;
+  title: string;
+  url: string;
+  note?: string;
+  group?: string;
+  createdAt: string;
+}
 
 export interface VaultAttachment {
   id: string;
@@ -46,6 +71,97 @@ export interface DecryptedVaultData {
   attachments: VaultAttachment[];
   timelineEntries: TimelineEntry[];
   commonDataEntries: CommonDataEntry[];
+  checklistItems: ChecklistItem[];
+  bookmarkEntries: BookmarkEntry[];
+}
+
+/**
+ * Validates user-entered URLs so only http: and https: links can ever be rendered.
+ * Auto-prefixes bare domains with https:// when appropriate.
+ */
+export function sanitizeSafeHttpUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Block dangerous schemes outright
+  if (/^(javascript|data|vbscript|file|blob):/i.test(trimmed)) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (!parsed.hostname || !parsed.hostname.includes(".")) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function createChecklistItem(
+  text: string,
+  options?: { dueDate?: string; group?: string }
+): ChecklistItem {
+  return {
+    id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    text: text.trim(),
+    checked: false,
+    ...(options?.dueDate?.trim() ? { dueDate: options.dueDate.trim() } : {}),
+    ...(options?.group?.trim() ? { group: options.group.trim() } : {}),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function createBookmarkEntry(input: {
+  title: string;
+  url: string;
+  note?: string;
+  group?: string;
+}): BookmarkEntry | null {
+  const safeUrl = sanitizeSafeHttpUrl(input.url);
+  if (!safeUrl) return null;
+  return {
+    id: `lnk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    title: input.title.trim() || new URL(safeUrl).hostname,
+    url: safeUrl,
+    ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+    ...(input.group?.trim() ? { group: input.group.trim() } : {}),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function serializeVaultPayload(data: DecryptedVaultData): string {
+  if (data.category === "checklist") {
+    return JSON.stringify({
+      version: 4,
+      text: data.text || "",
+      category: "checklist",
+      attachments: data.attachments || [],
+      checklistItems: data.checklistItems || [],
+    });
+  }
+  if (data.category === "links") {
+    return JSON.stringify({
+      version: 4,
+      text: data.text || "",
+      category: "links",
+      attachments: data.attachments || [],
+      bookmarkEntries: data.bookmarkEntries || [],
+    });
+  }
+  if (data.category === "timeline") {
+    return JSON.stringify({
+      version: 3,
+      text: "",
+      category: "timeline",
+      attachments: [],
+      timelineEntries: data.timelineEntries || [],
+      commonDataEntries: data.commonDataEntries || [],
+    });
+  }
+  return JSON.stringify({
+    version: 2,
+    text: data.text || "",
+    category: data.category,
+    attachments: data.attachments || [],
+  });
 }
 
 export function createEmptyCommonDataDraft(): CommonDataDraft {
@@ -183,8 +299,11 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
       if (
         parsed.version === 2 ||
         parsed.version === 3 ||
+        parsed.version === 4 ||
         parsed.attachments !== undefined ||
-        parsed.timelineEntries !== undefined
+        parsed.timelineEntries !== undefined ||
+        parsed.checklistItems !== undefined ||
+        parsed.bookmarkEntries !== undefined
       ) {
         const timelineEntries: TimelineEntry[] = Array.isArray(parsed.timelineEntries)
           ? parsed.timelineEntries.map((entry: Partial<TimelineEntry>, idx: number) => ({
@@ -198,13 +317,48 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
             }))
           : [];
 
+        const checklistItems: ChecklistItem[] = Array.isArray(parsed.checklistItems)
+          ? parsed.checklistItems
+              .filter((item: Partial<ChecklistItem>) => item && typeof item.text === "string")
+              .map((item: Partial<ChecklistItem>, idx: number) => ({
+                id: item.id || `chk_migrated_${idx}`,
+                text: item.text || "",
+                checked: Boolean(item.checked),
+                ...(item.dueDate ? { dueDate: item.dueDate } : {}),
+                ...(item.group ? { group: item.group } : {}),
+                createdAt: item.createdAt || new Date().toISOString(),
+              }))
+          : [];
+
+        const bookmarkEntries: BookmarkEntry[] = Array.isArray(parsed.bookmarkEntries)
+          ? parsed.bookmarkEntries
+              .map((item: Partial<BookmarkEntry>, idx: number): BookmarkEntry | null => {
+                const safeUrl =
+                  typeof item?.url === "string" ? sanitizeSafeHttpUrl(item.url) : null;
+                if (!safeUrl) return null;
+                return {
+                  id: item.id || `lnk_migrated_${idx}`,
+                  title: item.title || new URL(safeUrl).hostname,
+                  url: safeUrl,
+                  ...(item.note ? { note: item.note } : {}),
+                  ...(item.group ? { group: item.group } : {}),
+                  createdAt: item.createdAt || new Date().toISOString(),
+                };
+              })
+              .filter((item: BookmarkEntry | null): item is BookmarkEntry => item !== null)
+          : [];
+
         const category: VaultCategory =
           parsed.category ||
-          (timelineEntries.length > 0
-            ? "timeline"
-            : parsed.attachments?.length
-              ? "receipt"
-              : "note");
+          (checklistItems.length > 0
+            ? "checklist"
+            : bookmarkEntries.length > 0
+              ? "links"
+              : timelineEntries.length > 0
+                ? "timeline"
+                : parsed.attachments?.length
+                  ? "receipt"
+                  : "note");
 
         let commonDataEntries: CommonDataEntry[] = [];
         if (Array.isArray(parsed.commonDataEntries)) {
@@ -255,6 +409,8 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
           attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
           timelineEntries,
           commonDataEntries,
+          checklistItems,
+          bookmarkEntries,
         };
       }
     }
@@ -266,6 +422,8 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
     attachments: [],
     timelineEntries: [],
     commonDataEntries: [],
+    checklistItems: [],
+    bookmarkEntries: [],
   };
 }
 
