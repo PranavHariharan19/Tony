@@ -208,7 +208,7 @@ flowchart LR
 
 ---
 
-## Phase 7 — Vault v4 Schema, Checklist & Links *(Planned)*
+## Phase 7 — Vault v4 Schema, Checklist & Links *(Completed)*
 
 **Goal:** Introduce the backward-compatible **v4 encrypted JSON payload** (zero database migrations) and ship **Checklist** and **Bookmarks / Links** lockers end-to-end across Vault Dashboard, pinned viewer modal, and cards.
 
@@ -216,26 +216,22 @@ flowchart LR
 - **Storage:** Backward-compatible v4 JSON schema inside the encrypted `vault_items` payload — existing v1/v2/v3 lockers continue opening unchanged.
 - **Privacy & Theme:** Keep strict client-side encryption (never send Vault contents to Gemini) and preserve Tony's warm cream theme (`#E4DDD3`, `#f7f2ea`, `#00A19B`, `#17211f`, `#D56B68`).
 
-### Steps
-1. **Schema & backward-compatible parser (`lib/vault-types.ts`):**
-   - [ ] Extend `VaultCategory` with `"checklist" | "links"` (leaving clean room for `"table" | "multi"` in Phase 8).
-   - [ ] Define typed shapes and empty-draft builders for:
-     - `ChecklistItem` (`id`, `text`, `checked`, `dueDate?`, `group?`, `createdAt`)
-     - `BookmarkEntry` (`id`, `title`, `url`, `note?`, `group?`, `createdAt`)
-   - [ ] Update `parseDecryptedContent()` to parse v4 payloads cleanly while keeping full backward compatibility with legacy plain text and v2/v3 JSON (`timelineEntries`, `commonDataEntries`, `attachments`).
-   - [ ] Add safe URL validator (allow only `https:` / `http:` links before rendering clickable anchors).
-2. **Modular block components (`components/vault-blocks/`):**
-   - [ ] **`ChecklistBlock`:** toggle items inline, add/edit/delete, optional due date & group tag, drag-to-reorder (`@dnd-kit`), progress bar (`X / Y done`), *Hide completed*, and *Reset all* controls.
-   - [ ] **`LinksBlock`:** grouped bookmark cards with title, validated URL, short note, filter by group, one-tap **Open** (new tab, `rel="noopener noreferrer"`), and **Copy URL** feedback.
-3. **Integrate across Vault Dashboard, Pinned Viewer & Cards:**
-   - [ ] Update category picker and editor/viewer in `app/vault/dashboard/page.tsx` for `checklist` and `links` (saving straight through existing encryption + `updateVaultItem` / `createVaultItem`).
-   - [ ] Update `components/vault-item-viewer-modal.tsx` so pinned Vault lockers opened from `/calendar` or Voice Assistant render and allow interactive editing (e.g., checking off items, opening links) after unlock.
-   - [ ] Add compact format badge icons/labels (`Checklist`, `Links`) to `components/vault-sortable-card.tsx` and keep search/filter working cleanly *(titles & metadata only — zero plaintext leaks on locked cards)*.
+### Completed Steps
+- [x] **Schema & backward-compatible parser (`lib/vault-types.ts`)** (`75fb6f9`):
+  - Extended `VaultCategory` with `"checklist" | "links"` and added `ChecklistItem`, `BookmarkEntry`, `createChecklistItem()`, `createBookmarkEntry()`, `sanitizeSafeHttpUrl()` (`http:` / `https:` only), and `serializeVaultPayload()`.
+  - Updated `parseDecryptedContent()` to parse v4 payloads while keeping full backward compatibility with legacy plain text and v2/v3 JSON.
+- [x] **Modular block components (`components/vault-blocks/`)** (`bd15dcc`):
+  - **`ChecklistBlock`:** toggle items inline, add/edit/delete, optional due date & group tag, drag-to-reorder (`@dnd-kit`), progress bar (`X / Y done`), *Hide completed*, and *Reset all*.
+  - **`LinksBlock`:** grouped bookmark cards with validated URLs, short note, group filter pills, one-tap **Open** (`rel="noopener noreferrer"`), and **Copy URL** feedback.
+- [x] **Integrate across Vault Dashboard, Pinned Viewer & Cards** (`c795e67`):
+  - Added `Checklist` and `Links` to `app/vault/dashboard/page.tsx` Create/Edit/View modals with encrypted persistence.
+  - Updated `components/vault-item-viewer-modal.tsx` for interactive unlocked editing on pinned lockers opened from `/calendar` or Voice Assistant.
+  - Added optional session-only `formatLabel` badge on `components/vault-sortable-card.tsx` (zero plaintext leaks on locked cards).
 
 ### Done When
-- [ ] Existing `note`, `receipt`, `media`, `document`, and `timeline` lockers still open and save identically with zero migration errors.
-- [ ] Users can create, edit, lock/unlock, pin to Calendar, backup/restore, and interact with `checklist` and `links` lockers in both Vault Dashboard and the pinned viewer modal.
-- [ ] All checklist/link contents remain strictly encrypted on the client and never leave the browser in plaintext.
+- [x] Existing `note`, `receipt`, `media`, `document`, and `timeline` lockers still open and save identically with zero migration errors.
+- [x] Users can create, edit, lock/unlock, pin to Calendar, backup/restore, and interact with `checklist` and `links` lockers in both Vault Dashboard and the pinned viewer modal.
+- [x] All checklist/link contents remain strictly encrypted on the client and never leave the browser in plaintext.
 
 ---
 
@@ -272,5 +268,5 @@ flowchart LR
 4. **Phase 4** *(Completed)* — Mobile PWA push-to-talk sheet, chimes, offline/quota polish
 5. **Phase 5** *(Completed)* — Draggable multi-window pinned matches core in Tony's theme (max 5) + visual score-change flash (no audio alerts)
 6. **Phase 6** *(Completed)* — Rich live match details (`?details=1`), UX extras, and voice control for floating windows
-7. **Phase 7** *(Planned)* — Vault v4 encrypted schema, `checklist`, and `links` lockers end-to-end
+7. **Phase 7** *(Completed)* — Vault v4 encrypted schema, `checklist`, and `links` lockers end-to-end
 8. **Phase 8** *(Planned)* — Structured `table` ledger and `multi` smart-combo locker composer
