@@ -23,9 +23,12 @@ import {
   DecryptedVaultData,
   TimelineEntry,
   VaultAttachment,
+  serializeVaultPayload,
   sortTimelineEntries,
 } from "@/lib/vault-types";
 import { TimelineViewer } from "@/components/vault-timeline";
+import { ChecklistBlock } from "@/components/vault-blocks/checklist-block";
+import { LinksBlock } from "@/components/vault-blocks/links-block";
 
 export interface VaultViewerTarget {
   id: string;
@@ -276,21 +279,12 @@ export function VaultItemViewerModal({
     }, 2000);
   }
 
-  async function persistTimelineUpdate(
-    updatedEntries: TimelineEntry[],
-    updatedCommonDataEntries: CommonDataEntry[],
+  async function persistStructuredUpdate(
+    nextDecrypted: DecryptedVaultData,
     errorLabel: string
   ) {
-    if (!vaultItem || !decrypted) return;
-    const payload = {
-      version: 3,
-      text: decrypted.text,
-      category: "timeline",
-      attachments: decrypted.attachments,
-      timelineEntries: updatedEntries,
-      commonDataEntries: updatedCommonDataEntries,
-    };
-
+    if (!vaultItem) return;
+    const payload = JSON.parse(serializeVaultPayload(nextDecrypted));
     const encryptedContent = encryptVaultPayload(payload);
     const fd = new FormData();
     fd.append("id", vaultItem.id);
@@ -312,11 +306,24 @@ export function VaultItemViewerModal({
     } catch {}
 
     setVaultItem({ ...vaultItem, content: encryptedContent });
-    setDecrypted({
-      ...decrypted,
-      timelineEntries: updatedEntries,
-      commonDataEntries: updatedCommonDataEntries,
-    });
+    setDecrypted(nextDecrypted);
+  }
+
+  async function persistTimelineUpdate(
+    updatedEntries: TimelineEntry[],
+    updatedCommonDataEntries: CommonDataEntry[],
+    errorLabel: string
+  ) {
+    if (!vaultItem || !decrypted) return;
+    await persistStructuredUpdate(
+      {
+        ...decrypted,
+        category: "timeline",
+        timelineEntries: updatedEntries,
+        commonDataEntries: updatedCommonDataEntries,
+      },
+      errorLabel
+    );
   }
 
   const galleryImages: VaultAttachment[] = decrypted
@@ -340,6 +347,10 @@ export function VaultItemViewerModal({
   const categoryBadge = decrypted
     ? decrypted.category === "timeline"
       ? "⏳ Timeline"
+      : decrypted.category === "checklist"
+      ? "☑️ Checklist"
+      : decrypted.category === "links"
+      ? "🔗 Links"
       : decrypted.category === "receipt"
       ? "🧾 Receipt"
       : decrypted.category === "media"
@@ -576,6 +587,26 @@ export function VaultItemViewerModal({
                       decrypted.timelineEntries,
                       nextCommonEntries,
                       "common data"
+                    );
+                  }}
+                />
+              ) : decrypted.category === "checklist" ? (
+                <ChecklistBlock
+                  items={decrypted.checklistItems}
+                  onChange={(nextItems) => {
+                    void persistStructuredUpdate(
+                      { ...decrypted, checklistItems: nextItems },
+                      "checklist"
+                    );
+                  }}
+                />
+              ) : decrypted.category === "links" ? (
+                <LinksBlock
+                  entries={decrypted.bookmarkEntries}
+                  onChange={(nextEntries) => {
+                    void persistStructuredUpdate(
+                      { ...decrypted, bookmarkEntries: nextEntries },
+                      "bookmarks"
                     );
                   }}
                 />

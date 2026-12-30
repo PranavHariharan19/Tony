@@ -19,6 +19,7 @@ interface VaultCardContentProps {
   isBackupMode: boolean;
   isSelected: boolean;
   isPinned?: boolean;
+  formatLabel?: string;
   dragEnabled: boolean;
   isOverlay?: boolean;
   onCardClick: () => void;
@@ -32,6 +33,7 @@ export function VaultCardContent({
   isBackupMode,
   isSelected,
   isPinned = false,
+  formatLabel,
   dragEnabled,
   isOverlay = false,
   onCardClick,
@@ -172,16 +174,23 @@ export function VaultCardContent({
       {/* Title */}
       <h2 className="text-xl font-bold text-[#17211F] my-4 line-clamp-2">{item.title}</h2>
 
-      {/* Bottom Row: Timestamp + Optional Arrow */}
+      {/* Bottom Row: Timestamp + Optional Format Badge / Arrow */}
       <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#17211F]/45 mt-auto">
-        <span>
+        <span className="truncate">
           {formattedDate} · {formattedTime}
         </span>
-        {isPinned && (
-          <span className="text-[#00A19B] text-sm leading-none" aria-hidden="true">
-            →
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {formatLabel && (
+            <span className="rounded-full bg-[#17211F]/6 px-2 py-0.5 text-[10px] font-bold text-[#17211F]/60">
+              {formatLabel}
+            </span>
+          )}
+          {isPinned && (
+            <span className="text-[#00A19B] text-sm leading-none" aria-hidden="true">
+              →
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );

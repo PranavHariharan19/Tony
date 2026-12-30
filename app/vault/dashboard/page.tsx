@@ -38,16 +38,21 @@ import {
   TimelineEntry,
   TimelineDraft,
   CommonDataEntry,
+  ChecklistItem,
+  BookmarkEntry,
   createEmptyTimelineDraft,
   hasTimelineDraftContent,
   buildTimelineEntryFromDraft,
   parseDecryptedContent,
+  serializeVaultPayload,
   fileToDataUrl,
   sortTimelineEntries,
   isValidDisplayDate,
   formatTimelineDate,
 } from "@/lib/vault-types";
 import { TimelineEntriesPanel, TimelineEntryComposer, TimelineViewer } from "@/components/vault-timeline";
+import { ChecklistBlock } from "@/components/vault-blocks/checklist-block";
+import { LinksBlock } from "@/components/vault-blocks/links-block";
 
 interface VaultItem {
   id: string;
@@ -89,11 +94,33 @@ function applySavedOrder(serverItems: VaultItem[]): VaultItem[] {
 
 const VAULT_CATEGORIES: { id: VaultCategory; label: string; icon: string }[] = [
   { id: "note", label: "Note", icon: "📝" },
+  { id: "checklist", label: "Checklist", icon: "☑️" },
+  { id: "links", label: "Links", icon: "🔗" },
   { id: "receipt", label: "Receipt", icon: "🧾" },
   { id: "media", label: "Media", icon: "🖼️" },
   { id: "document", label: "Document", icon: "📄" },
   { id: "timeline", label: "Timeline", icon: "⏳" },
 ];
+
+function getFormatBadgeLabel(category?: VaultCategory): string | undefined {
+  if (!category || category === "note") return undefined;
+  switch (category) {
+    case "checklist":
+      return "Checklist";
+    case "links":
+      return "Links";
+    case "timeline":
+      return "Timeline";
+    case "receipt":
+      return "Receipt";
+    case "media":
+      return "Media";
+    case "document":
+      return "Document";
+    default:
+      return undefined;
+  }
+}
 
 export default function VaultDashboard() {
   const [items, setItems] = useState<VaultItem[]>([]);
@@ -108,6 +135,10 @@ export default function VaultDashboard() {
   const [createCategory, setCreateCategory] = useState<VaultCategory>("note");
   const [createAttachments, setCreateAttachments] = useState<VaultAttachment[]>([]);
   const [createTimelineEntries, setCreateTimelineEntries] = useState<TimelineEntry[]>([]);
+  const [createChecklistItems, setCreateChecklistItems] = useState<ChecklistItem[]>([]);
+  const [createBookmarkEntries, setCreateBookmarkEntries] = useState<BookmarkEntry[]>([]);
+  const [knownFormats, setKnownFormats] = useState<Record<string, VaultCategory>>({});
+  const [structuredSaving, setStructuredSaving] = useState(false);
   const [createTimelineDraft, setCreateTimelineDraft] = useState<TimelineDraft>(() =>
     createEmptyTimelineDraft()
   );
@@ -123,6 +154,8 @@ export default function VaultDashboard() {
     attachments: VaultAttachment[];
     timelineEntries: TimelineEntry[];
     commonDataEntries: CommonDataEntry[];
+    checklistItems: ChecklistItem[];
+    bookmarkEntries: BookmarkEntry[];
     requires_item_password: boolean;
     item_password_hash: string | null;
     created_at: string;
@@ -163,6 +196,8 @@ export default function VaultDashboard() {
     attachments: VaultAttachment[];
     timelineEntries: TimelineEntry[];
     commonDataEntries: CommonDataEntry[];
+    checklistItems: ChecklistItem[];
+    bookmarkEntries: BookmarkEntry[];
     enteredPassword?: string;
   } | null>(null);
   const [editTimelineDraft, setEditTimelineDraft] = useState<TimelineDraft>(() =>
@@ -401,6 +436,18 @@ export default function VaultDashboard() {
         setCreateFormLoading(false);
         return;
       }
+    } else if (createCategory === "checklist") {
+      if (createChecklistItems.length === 0) {
+        setCreateError("Please add at least one checklist item.");
+        setCreateFormLoading(false);
+        return;
+      }
+    } else if (createCategory === "links") {
+      if (createBookmarkEntries.length === 0) {
+        setCreateError("Please add at least one bookmark link.");
+        setCreateFormLoading(false);
+        return;
+      }
     } else if (!rawContent && createAttachments.length === 0) {
       setCreateError("Please provide some notes or upload at least one attachment.");
       setCreateFormLoading(false);
@@ -408,21 +455,15 @@ export default function VaultDashboard() {
     }
 
     try {
-      const payload =
-        createCategory === "timeline"
-          ? JSON.stringify({
-              version: 3,
-              text: "",
-              category: "timeline",
-              attachments: [],
-              timelineEntries: finalTimelineEntries,
-            })
-          : JSON.stringify({
-              version: 2,
-              text: rawContent,
-              category: createCategory,
-              attachments: createAttachments,
-            });
+      const payload = serializeVaultPayload({
+        text: createCategory === "timeline" ? "" : rawContent,
+        category: createCategory,
+        attachments: createCategory === "timeline" ? [] : createAttachments,
+        timelineEntries: finalTimelineEntries,
+        commonDataEntries: [],
+        checklistItems: createChecklistItems,
+        bookmarkEntries: createBookmarkEntries,
+      });
 
       const encryptedContent = CryptoJS.AES.encrypt(payload, ENCRYPTION_KEY).toString();
       const requires_item_password = !!password;
@@ -443,6 +484,8 @@ export default function VaultDashboard() {
         setShowCreateModal(false);
         setCreateAttachments([]);
         setCreateTimelineEntries([]);
+        setCreateChecklistItems([]);
+        setCreateBookmarkEntries([]);
         setCreateTimelineDraft(createEmptyTimelineDraft());
         setCreateEditingEntryId(null);
         setCreateCategory("note");
@@ -471,6 +514,7 @@ export default function VaultDashboard() {
       const originalText = bytes.toString(CryptoJS.enc.Utf8);
       if (!originalText) throw new Error("Decryption resulted in empty string (wrong key?)");
       const parsed = parseDecryptedContent(originalText);
+      setKnownFormats((prev) => ({ ...prev, [item.id]: parsed.category }));
       setViewItem({
         id: item.id,
         title: item.title,
@@ -479,6 +523,8 @@ export default function VaultDashboard() {
         attachments: parsed.attachments,
         timelineEntries: parsed.timelineEntries,
         commonDataEntries: parsed.commonDataEntries,
+        checklistItems: parsed.checklistItems,
+        bookmarkEntries: parsed.bookmarkEntries,
         requires_item_password: item.requires_item_password,
         item_password_hash: item.item_password_hash,
         created_at: item.created_at,
@@ -494,6 +540,7 @@ export default function VaultDashboard() {
       const originalText = bytes.toString(CryptoJS.enc.Utf8);
       if (!originalText) throw new Error("Decryption resulted in empty string");
       const parsed = parseDecryptedContent(originalText);
+      setKnownFormats((prev) => ({ ...prev, [item.id]: parsed.category }));
       setEditItem({
         ...item,
         decryptedContent: parsed.text,
@@ -501,6 +548,8 @@ export default function VaultDashboard() {
         attachments: parsed.attachments,
         timelineEntries: parsed.timelineEntries,
         commonDataEntries: parsed.commonDataEntries,
+        checklistItems: parsed.checklistItems,
+        bookmarkEntries: parsed.bookmarkEntries,
         enteredPassword,
       });
       setEditTimelineDraft(createEmptyTimelineDraft());
@@ -575,6 +624,18 @@ export default function VaultDashboard() {
         setEditFormLoading(false);
         return;
       }
+    } else if (editItem.category === "checklist") {
+      if (editItem.checklistItems.length === 0) {
+        setEditError("Please add at least one checklist item.");
+        setEditFormLoading(false);
+        return;
+      }
+    } else if (editItem.category === "links") {
+      if (editItem.bookmarkEntries.length === 0) {
+        setEditError("Please add at least one bookmark link.");
+        setEditFormLoading(false);
+        return;
+      }
     } else if (!rawContent && editItem.attachments.length === 0) {
       setEditError("Please provide some content or upload at least one attachment.");
       setEditFormLoading(false);
@@ -582,22 +643,15 @@ export default function VaultDashboard() {
     }
 
     try {
-      const payload =
-        editItem.category === "timeline"
-          ? JSON.stringify({
-              version: 3,
-              text: "",
-              category: "timeline",
-              attachments: [],
-              timelineEntries: finalTimelineEntries,
-              commonDataEntries: editItem.commonDataEntries,
-            })
-          : JSON.stringify({
-              version: 2,
-              text: rawContent,
-              category: editItem.category,
-              attachments: editItem.attachments,
-            });
+      const payload = serializeVaultPayload({
+        text: editItem.category === "timeline" ? "" : rawContent,
+        category: editItem.category,
+        attachments: editItem.category === "timeline" ? [] : editItem.attachments,
+        timelineEntries: finalTimelineEntries,
+        commonDataEntries: editItem.commonDataEntries,
+        checklistItems: editItem.checklistItems,
+        bookmarkEntries: editItem.bookmarkEntries,
+      });
 
       const encryptedContent = CryptoJS.AES.encrypt(payload, ENCRYPTION_KEY).toString();
       const requires_item_password = !!newPassword;
@@ -666,6 +720,44 @@ export default function VaultDashboard() {
       commonDataEntries: updatedCommonDataEntries,
     });
     loadItems(true);
+  }
+
+  async function persistStructuredViewUpdate(
+    updates: Partial<Pick<NonNullable<typeof viewItem>, "checklistItems" | "bookmarkEntries">>,
+    errorLabel: string
+  ) {
+    if (!viewItem) return;
+    const nextItem = { ...viewItem, ...updates };
+    setViewItem(nextItem);
+    setStructuredSaving(true);
+    try {
+      const payload = serializeVaultPayload({
+        text: nextItem.content,
+        category: nextItem.category,
+        attachments: nextItem.attachments,
+        timelineEntries: nextItem.timelineEntries,
+        commonDataEntries: nextItem.commonDataEntries,
+        checklistItems: nextItem.checklistItems,
+        bookmarkEntries: nextItem.bookmarkEntries,
+      });
+      const encryptedContent = CryptoJS.AES.encrypt(payload, ENCRYPTION_KEY).toString();
+      const fd = new FormData();
+      fd.append("id", nextItem.id);
+      fd.append("title", nextItem.title);
+      fd.append("content", encryptedContent);
+      fd.append("requires_item_password", nextItem.requires_item_password.toString());
+      if (nextItem.requires_item_password && nextItem.item_password_hash) {
+        fd.append("item_password_hash", nextItem.item_password_hash);
+      }
+      const res = await updateVaultItem(fd);
+      if (res.error) {
+        alert(`Failed to save ${errorLabel}: ` + res.error);
+      } else {
+        loadItems(true);
+      }
+    } finally {
+      setStructuredSaving(false);
+    }
   }
 
   async function handleQuickAppendTimeline(newEntry: TimelineEntry) {
@@ -1082,6 +1174,7 @@ export default function VaultDashboard() {
                           isBackupMode={isBackupMode}
                           isSelected={selectedItems.has(item.id)}
                           isPinned={true}
+                          formatLabel={getFormatBadgeLabel(knownFormats[item.id])}
                           dragEnabled={false}
                           onCardClick={() => {
                             if (isBackupMode) {
@@ -1158,6 +1251,7 @@ export default function VaultDashboard() {
                               isBackupMode={isBackupMode}
                               isSelected={selectedItems.has(item.id)}
                               isPinned={pinnedIdSet.has(item.id)}
+                              formatLabel={getFormatBadgeLabel(knownFormats[item.id])}
                               dragEnabled={dragEnabled}
                               onCardClick={() => {
                                 if (isBackupMode) {
@@ -1377,6 +1471,16 @@ export default function VaultDashboard() {
                       isEditingEntry={Boolean(createEditingEntryId)}
                       onUploadingChange={setIsUploadingMedia}
                     />
+                  ) : createCategory === "checklist" ? (
+                    <ChecklistBlock
+                      items={createChecklistItems}
+                      onChange={setCreateChecklistItems}
+                    />
+                  ) : createCategory === "links" ? (
+                    <LinksBlock
+                      entries={createBookmarkEntries}
+                      onChange={setCreateBookmarkEntries}
+                    />
                   ) : (
                 <>
                   {/* Attachments Upload Zone */}
@@ -1542,6 +1646,10 @@ export default function VaultDashboard() {
                   <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#00A19B]/10 text-[#00A19B]">
                     {viewItem.category === "timeline"
                       ? "⏳ Timeline"
+                      : viewItem.category === "checklist"
+                      ? "☑️ Checklist"
+                      : viewItem.category === "links"
+                      ? "🔗 Links"
                       : viewItem.category === "receipt"
                       ? "🧾 Receipt"
                       : viewItem.category === "media"
@@ -1603,6 +1711,22 @@ export default function VaultDashboard() {
                   onQuickAppend={handleQuickAppendTimeline}
                   onImportCalendarEvents={handleImportCalendarEvents}
                   onSaveCommonDataEntries={handleSaveCommonDataEntries}
+                />
+              ) : viewItem.category === "checklist" ? (
+                <ChecklistBlock
+                  items={viewItem.checklistItems}
+                  saving={structuredSaving}
+                  onChange={(nextItems) => {
+                    void persistStructuredViewUpdate({ checklistItems: nextItems }, "checklist");
+                  }}
+                />
+              ) : viewItem.category === "links" ? (
+                <LinksBlock
+                  entries={viewItem.bookmarkEntries}
+                  saving={structuredSaving}
+                  onChange={(nextEntries) => {
+                    void persistStructuredViewUpdate({ bookmarkEntries: nextEntries }, "bookmarks");
+                  }}
                 />
               ) : (
                 <>
@@ -1909,6 +2033,20 @@ export default function VaultDashboard() {
                       cancelLabel="Cancel Edit"
                       isEditingEntry={Boolean(editEditingEntryId)}
                       onUploadingChange={setIsUploadingMedia}
+                    />
+                  ) : editItem.category === "checklist" ? (
+                    <ChecklistBlock
+                      items={editItem.checklistItems}
+                      onChange={(nextItems) =>
+                        setEditItem({ ...editItem, checklistItems: nextItems })
+                      }
+                    />
+                  ) : editItem.category === "links" ? (
+                    <LinksBlock
+                      entries={editItem.bookmarkEntries}
+                      onChange={(nextEntries) =>
+                        setEditItem({ ...editItem, bookmarkEntries: nextEntries })
+                      }
                     />
                   ) : (
                 <>
