@@ -23,12 +23,15 @@ import {
   DecryptedVaultData,
   TimelineEntry,
   VaultAttachment,
+  convertDecryptedToMultiBlocks,
   serializeVaultPayload,
   sortTimelineEntries,
 } from "@/lib/vault-types";
 import { TimelineViewer } from "@/components/vault-timeline";
 import { ChecklistBlock } from "@/components/vault-blocks/checklist-block";
 import { LinksBlock } from "@/components/vault-blocks/links-block";
+import { TableBlock } from "@/components/vault-blocks/table-block";
+import { MultiBlockEditor } from "@/components/vault-blocks/multi-block-editor";
 
 export interface VaultViewerTarget {
   id: string;
@@ -334,6 +337,10 @@ export function VaultItemViewerModal({
             ),
             ...decrypted.commonDataEntries.flatMap((e) => e.attachments),
           ]
+        : decrypted.category === "multi"
+        ? decrypted.blocks.flatMap((b) =>
+            b.type === "attachments" ? b.attachments : []
+          )
         : decrypted.attachments
       ).filter((att) => att.type.startsWith("image/"))
     : [];
@@ -343,6 +350,9 @@ export function VaultItemViewerModal({
     : -1;
 
   const isTimeline = step === "ready" && decrypted?.category === "timeline";
+  const isWideBlock =
+    step === "ready" &&
+    (decrypted?.category === "table" || decrypted?.category === "multi");
 
   const categoryBadge = decrypted
     ? decrypted.category === "timeline"
@@ -351,6 +361,10 @@ export function VaultItemViewerModal({
       ? "☑️ Checklist"
       : decrypted.category === "links"
       ? "🔗 Links"
+      : decrypted.category === "table"
+      ? "📊 Table"
+      : decrypted.category === "multi"
+      ? "🧩 Multi-Block"
       : decrypted.category === "receipt"
       ? "🧾 Receipt"
       : decrypted.category === "media"
@@ -375,6 +389,8 @@ export function VaultItemViewerModal({
         className={`vault-modal m-auto w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-[#17211f]/10 open:flex flex-col ${
           isTimeline
             ? "max-w-6xl h-[88vh] overflow-hidden"
+            : isWideBlock
+            ? "max-w-4xl max-h-[90vh]"
             : "max-w-xl max-h-[90vh]"
         }`}
       >
@@ -386,6 +402,7 @@ export function VaultItemViewerModal({
               </span>
               {decrypted &&
                 decrypted.category !== "timeline" &&
+                decrypted.category !== "multi" &&
                 decrypted.attachments.length > 0 && (
                   <span className="text-xs text-gray-400 font-medium">
                     {decrypted.attachments.length} attachment
@@ -610,6 +627,29 @@ export function VaultItemViewerModal({
                     );
                   }}
                 />
+              ) : decrypted.category === "table" ? (
+                <TableBlock
+                  data={decrypted.tableData}
+                  exportFilename={vaultItem?.title || target?.title || "vault-table"}
+                  onChange={(nextTable) => {
+                    void persistStructuredUpdate(
+                      { ...decrypted, tableData: nextTable },
+                      "table"
+                    );
+                  }}
+                />
+              ) : decrypted.category === "multi" ? (
+                <MultiBlockEditor
+                  blocks={decrypted.blocks}
+                  onPreviewMedia={setPreviewMedia}
+                  exportPrefix={vaultItem?.title || target?.title || "vault-combo"}
+                  onChange={(nextBlocks) => {
+                    void persistStructuredUpdate(
+                      { ...decrypted, blocks: nextBlocks },
+                      "blocks"
+                    );
+                  }}
+                />
               ) : (
                 <>
                   {decrypted.text && (
@@ -751,20 +791,48 @@ export function VaultItemViewerModal({
         </div>
 
         <div className="pt-3 mt-3 border-t border-gray-100 flex items-center justify-between gap-2 flex-wrap shrink-0">
-          {onUnpin && target ? (
-            <button
-              type="button"
-              onClick={() => {
-                onUnpin(target.id);
-                dialogRef.current?.close();
-              }}
-              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-100 transition-colors cursor-pointer"
-            >
-              Unpin from Calendar
-            </button>
-          ) : (
-            <span />
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            {onUnpin && target && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUnpin(target.id);
+                  dialogRef.current?.close();
+                }}
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-100 transition-colors cursor-pointer"
+              >
+                Unpin from Calendar
+              </button>
+            )}
+            {step === "ready" &&
+              decrypted &&
+              decrypted.category !== "multi" &&
+              decrypted.category !== "timeline" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        "Convert this locker into a Multi-Block Smart Combo? All existing content will be preserved inside blocks."
+                      )
+                    ) {
+                      return;
+                    }
+                    void persistStructuredUpdate(
+                      {
+                        ...decrypted,
+                        category: "multi",
+                        blocks: convertDecryptedToMultiBlocks(decrypted),
+                      },
+                      "multi-block conversion"
+                    );
+                  }}
+                  className="rounded-xl border border-[#17211f]/15 bg-[#f7f2ea] px-3 py-2 text-xs font-bold text-[#17211f]/80 hover:border-[#00A19B] hover:text-[#00A19B] transition-colors cursor-pointer"
+                >
+                  🧩 Convert to Multi-Block
+                </button>
+              )}
+          </div>
           <div className="flex items-center gap-2">
             {target && (
               <Link

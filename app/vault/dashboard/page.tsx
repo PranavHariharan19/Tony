@@ -40,7 +40,11 @@ import {
   CommonDataEntry,
   ChecklistItem,
   BookmarkEntry,
+  VaultTableData,
+  VaultBlock,
+  createEmptyTableData,
   createEmptyTimelineDraft,
+  convertDecryptedToMultiBlocks,
   hasTimelineDraftContent,
   buildTimelineEntryFromDraft,
   parseDecryptedContent,
@@ -53,6 +57,8 @@ import {
 import { TimelineEntriesPanel, TimelineEntryComposer, TimelineViewer } from "@/components/vault-timeline";
 import { ChecklistBlock } from "@/components/vault-blocks/checklist-block";
 import { LinksBlock } from "@/components/vault-blocks/links-block";
+import { TableBlock } from "@/components/vault-blocks/table-block";
+import { MultiBlockEditor } from "@/components/vault-blocks/multi-block-editor";
 
 interface VaultItem {
   id: string;
@@ -96,6 +102,8 @@ const VAULT_CATEGORIES: { id: VaultCategory; label: string; icon: string }[] = [
   { id: "note", label: "Note", icon: "📝" },
   { id: "checklist", label: "Checklist", icon: "☑️" },
   { id: "links", label: "Links", icon: "🔗" },
+  { id: "table", label: "Table", icon: "📊" },
+  { id: "multi", label: "Multi-Block", icon: "🧩" },
   { id: "receipt", label: "Receipt", icon: "🧾" },
   { id: "media", label: "Media", icon: "🖼️" },
   { id: "document", label: "Document", icon: "📄" },
@@ -109,6 +117,10 @@ function getFormatBadgeLabel(category?: VaultCategory): string | undefined {
       return "Checklist";
     case "links":
       return "Links";
+    case "table":
+      return "Table";
+    case "multi":
+      return "Multi";
     case "timeline":
       return "Timeline";
     case "receipt":
@@ -137,6 +149,8 @@ export default function VaultDashboard() {
   const [createTimelineEntries, setCreateTimelineEntries] = useState<TimelineEntry[]>([]);
   const [createChecklistItems, setCreateChecklistItems] = useState<ChecklistItem[]>([]);
   const [createBookmarkEntries, setCreateBookmarkEntries] = useState<BookmarkEntry[]>([]);
+  const [createTableData, setCreateTableData] = useState<VaultTableData>(() => createEmptyTableData());
+  const [createBlocks, setCreateBlocks] = useState<VaultBlock[]>([]);
   const [knownFormats, setKnownFormats] = useState<Record<string, VaultCategory>>({});
   const [structuredSaving, setStructuredSaving] = useState(false);
   const [createTimelineDraft, setCreateTimelineDraft] = useState<TimelineDraft>(() =>
@@ -156,6 +170,8 @@ export default function VaultDashboard() {
     commonDataEntries: CommonDataEntry[];
     checklistItems: ChecklistItem[];
     bookmarkEntries: BookmarkEntry[];
+    tableData: VaultTableData;
+    blocks: VaultBlock[];
     requires_item_password: boolean;
     item_password_hash: string | null;
     created_at: string;
@@ -198,6 +214,8 @@ export default function VaultDashboard() {
     commonDataEntries: CommonDataEntry[];
     checklistItems: ChecklistItem[];
     bookmarkEntries: BookmarkEntry[];
+    tableData: VaultTableData;
+    blocks: VaultBlock[];
     enteredPassword?: string;
   } | null>(null);
   const [editTimelineDraft, setEditTimelineDraft] = useState<TimelineDraft>(() =>
@@ -448,6 +466,18 @@ export default function VaultDashboard() {
         setCreateFormLoading(false);
         return;
       }
+    } else if (createCategory === "table") {
+      if (createTableData.columns.length === 0) {
+        setCreateError("Please add at least one column.");
+        setCreateFormLoading(false);
+        return;
+      }
+    } else if (createCategory === "multi") {
+      if (createBlocks.length === 0) {
+        setCreateError("Please add at least one block to this locker.");
+        setCreateFormLoading(false);
+        return;
+      }
     } else if (!rawContent && createAttachments.length === 0) {
       setCreateError("Please provide some notes or upload at least one attachment.");
       setCreateFormLoading(false);
@@ -456,13 +486,15 @@ export default function VaultDashboard() {
 
     try {
       const payload = serializeVaultPayload({
-        text: createCategory === "timeline" ? "" : rawContent,
+        text: createCategory === "timeline" || createCategory === "multi" ? "" : rawContent,
         category: createCategory,
-        attachments: createCategory === "timeline" ? [] : createAttachments,
+        attachments: createCategory === "timeline" || createCategory === "multi" ? [] : createAttachments,
         timelineEntries: finalTimelineEntries,
         commonDataEntries: [],
         checklistItems: createChecklistItems,
         bookmarkEntries: createBookmarkEntries,
+        tableData: createTableData,
+        blocks: createBlocks,
       });
 
       const encryptedContent = CryptoJS.AES.encrypt(payload, ENCRYPTION_KEY).toString();
@@ -486,6 +518,8 @@ export default function VaultDashboard() {
         setCreateTimelineEntries([]);
         setCreateChecklistItems([]);
         setCreateBookmarkEntries([]);
+        setCreateTableData(createEmptyTableData());
+        setCreateBlocks([]);
         setCreateTimelineDraft(createEmptyTimelineDraft());
         setCreateEditingEntryId(null);
         setCreateCategory("note");
@@ -525,6 +559,8 @@ export default function VaultDashboard() {
         commonDataEntries: parsed.commonDataEntries,
         checklistItems: parsed.checklistItems,
         bookmarkEntries: parsed.bookmarkEntries,
+        tableData: parsed.tableData,
+        blocks: parsed.blocks,
         requires_item_password: item.requires_item_password,
         item_password_hash: item.item_password_hash,
         created_at: item.created_at,
@@ -550,6 +586,8 @@ export default function VaultDashboard() {
         commonDataEntries: parsed.commonDataEntries,
         checklistItems: parsed.checklistItems,
         bookmarkEntries: parsed.bookmarkEntries,
+        tableData: parsed.tableData,
+        blocks: parsed.blocks,
         enteredPassword,
       });
       setEditTimelineDraft(createEmptyTimelineDraft());
@@ -636,6 +674,18 @@ export default function VaultDashboard() {
         setEditFormLoading(false);
         return;
       }
+    } else if (editItem.category === "table") {
+      if (editItem.tableData.columns.length === 0) {
+        setEditError("Please add at least one column.");
+        setEditFormLoading(false);
+        return;
+      }
+    } else if (editItem.category === "multi") {
+      if (editItem.blocks.length === 0) {
+        setEditError("Please add at least one block to this locker.");
+        setEditFormLoading(false);
+        return;
+      }
     } else if (!rawContent && editItem.attachments.length === 0) {
       setEditError("Please provide some content or upload at least one attachment.");
       setEditFormLoading(false);
@@ -644,13 +694,15 @@ export default function VaultDashboard() {
 
     try {
       const payload = serializeVaultPayload({
-        text: editItem.category === "timeline" ? "" : rawContent,
+        text: editItem.category === "timeline" || editItem.category === "multi" ? "" : rawContent,
         category: editItem.category,
-        attachments: editItem.category === "timeline" ? [] : editItem.attachments,
+        attachments: editItem.category === "timeline" || editItem.category === "multi" ? [] : editItem.attachments,
         timelineEntries: finalTimelineEntries,
         commonDataEntries: editItem.commonDataEntries,
         checklistItems: editItem.checklistItems,
         bookmarkEntries: editItem.bookmarkEntries,
+        tableData: editItem.tableData,
+        blocks: editItem.blocks,
       });
 
       const encryptedContent = CryptoJS.AES.encrypt(payload, ENCRYPTION_KEY).toString();
@@ -723,12 +775,20 @@ export default function VaultDashboard() {
   }
 
   async function persistStructuredViewUpdate(
-    updates: Partial<Pick<NonNullable<typeof viewItem>, "checklistItems" | "bookmarkEntries">>,
+    updates: Partial<
+      Pick<
+        NonNullable<typeof viewItem>,
+        "category" | "checklistItems" | "bookmarkEntries" | "tableData" | "blocks"
+      >
+    >,
     errorLabel: string
   ) {
     if (!viewItem) return;
     const nextItem = { ...viewItem, ...updates };
     setViewItem(nextItem);
+    if (updates.category) {
+      setKnownFormats((prev) => ({ ...prev, [nextItem.id]: updates.category! }));
+    }
     setStructuredSaving(true);
     try {
       const payload = serializeVaultPayload({
@@ -739,6 +799,8 @@ export default function VaultDashboard() {
         commonDataEntries: nextItem.commonDataEntries,
         checklistItems: nextItem.checklistItems,
         bookmarkEntries: nextItem.bookmarkEntries,
+        tableData: nextItem.tableData,
+        blocks: nextItem.blocks,
       });
       const encryptedContent = CryptoJS.AES.encrypt(payload, ENCRYPTION_KEY).toString();
       const fd = new FormData();
@@ -810,6 +872,28 @@ export default function VaultDashboard() {
             createdAt: editItem.created_at,
           },
         ],
+      });
+      return;
+    }
+    if (
+      newCategory === "multi" &&
+      editItem.category !== "multi" &&
+      editItem.blocks.length === 0
+    ) {
+      setEditItem({
+        ...editItem,
+        category: "multi",
+        blocks: convertDecryptedToMultiBlocks({
+          text: editItem.decryptedContent,
+          category: editItem.category,
+          attachments: editItem.attachments,
+          timelineEntries: editItem.timelineEntries,
+          commonDataEntries: editItem.commonDataEntries,
+          checklistItems: editItem.checklistItems,
+          bookmarkEntries: editItem.bookmarkEntries,
+          tableData: editItem.tableData,
+          blocks: editItem.blocks,
+        }),
       });
       return;
     }
@@ -1352,7 +1436,13 @@ export default function VaultDashboard() {
             className={`bg-white rounded-3xl p-6 sm:p-8 w-full shadow-2xl flex flex-col ${
               showCreateTimelineSplit
                 ? "max-w-6xl h-[88vh] overflow-hidden"
-                : `${createCategory === "timeline" ? "max-w-xl" : "max-w-lg"} max-h-[92vh] overflow-y-auto`
+                : `${
+                    createCategory === "table" || createCategory === "multi"
+                      ? "max-w-4xl"
+                      : createCategory === "timeline"
+                      ? "max-w-xl"
+                      : "max-w-lg"
+                  } max-h-[92vh] overflow-y-auto`
             }`}
           >
             <h2 className="text-2xl font-bold text-[#17211F] mb-4 shrink-0">Create New Locker</h2>
@@ -1480,6 +1570,19 @@ export default function VaultDashboard() {
                     <LinksBlock
                       entries={createBookmarkEntries}
                       onChange={setCreateBookmarkEntries}
+                    />
+                  ) : createCategory === "table" ? (
+                    <TableBlock
+                      data={createTableData}
+                      exportFilename="new-vault-table"
+                      onChange={setCreateTableData}
+                    />
+                  ) : createCategory === "multi" ? (
+                    <MultiBlockEditor
+                      blocks={createBlocks}
+                      onPreviewMedia={setPreviewMedia}
+                      exportPrefix="new-vault-combo"
+                      onChange={setCreateBlocks}
                     />
                   ) : (
                 <>
@@ -1637,6 +1740,8 @@ export default function VaultDashboard() {
             className={`bg-white rounded-3xl p-6 sm:p-8 w-full shadow-2xl relative flex flex-col ${
               viewItem.category === "timeline"
                 ? "max-w-6xl h-[88vh] overflow-hidden"
+                : viewItem.category === "table" || viewItem.category === "multi"
+                ? "max-w-4xl max-h-[90vh]"
                 : "max-w-xl max-h-[90vh]"
             }`}
           >
@@ -1650,6 +1755,10 @@ export default function VaultDashboard() {
                       ? "☑️ Checklist"
                       : viewItem.category === "links"
                       ? "🔗 Links"
+                      : viewItem.category === "table"
+                      ? "📊 Table"
+                      : viewItem.category === "multi"
+                      ? "🧩 Multi-Block"
                       : viewItem.category === "receipt"
                       ? "🧾 Receipt"
                       : viewItem.category === "media"
@@ -1658,7 +1767,9 @@ export default function VaultDashboard() {
                       ? "📄 Document"
                       : "📝 Note"}
                   </span>
-                  {viewItem.category !== "timeline" && viewItem.attachments.length > 0 && (
+                  {viewItem.category !== "timeline" &&
+                    viewItem.category !== "multi" &&
+                    viewItem.attachments.length > 0 && (
                     <span className="text-xs text-gray-400 font-medium">
                       {viewItem.attachments.length} attachment{viewItem.attachments.length !== 1 ? "s" : ""}
                     </span>
@@ -1666,26 +1777,61 @@ export default function VaultDashboard() {
                 </div>
                 <h2 className="text-2xl font-bold text-[#17211F]">{viewItem.title}</h2>
               </div>
-              <button
-                type="button"
-                aria-pressed={pinnedIdSet.has(viewItem.id)}
-                onClick={() => void handleTogglePinItem(viewItem)}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
-                  pinnedIdSet.has(viewItem.id)
-                    ? "bg-[#00A19B] border-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
-                    : "bg-white border-[#00A19B]/30 text-[#00A19B] hover:bg-[#00A19B]/10"
-                }`}
-                title={
-                  pinnedIdSet.has(viewItem.id)
-                    ? "Unpin from Calendar"
-                    : "Pin to Calendar"
-                }
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354" />
-                </svg>
-                <span>{pinnedIdSet.has(viewItem.id) ? "Pinned" : "Pin to Calendar"}</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                {viewItem.category !== "multi" && viewItem.category !== "timeline" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          "Convert this locker into a Multi-Block Smart Combo? All existing content will be preserved inside blocks."
+                        )
+                      ) {
+                        return;
+                      }
+                      const blocks = convertDecryptedToMultiBlocks({
+                        text: viewItem.content,
+                        category: viewItem.category,
+                        attachments: viewItem.attachments,
+                        timelineEntries: viewItem.timelineEntries,
+                        commonDataEntries: viewItem.commonDataEntries,
+                        checklistItems: viewItem.checklistItems,
+                        bookmarkEntries: viewItem.bookmarkEntries,
+                        tableData: viewItem.tableData,
+                        blocks: viewItem.blocks,
+                      });
+                      void persistStructuredViewUpdate(
+                        { category: "multi", blocks },
+                        "multi-block conversion"
+                      );
+                    }}
+                    className="px-3 py-1.5 rounded-full text-xs font-bold border border-[#17211f]/15 bg-[#f7f2ea] text-[#17211f]/80 hover:border-[#00A19B] hover:text-[#00A19B] transition-all cursor-pointer"
+                    title="Convert to Multi-Block Smart Combo"
+                  >
+                    🧩 Convert to Multi-Block
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-pressed={pinnedIdSet.has(viewItem.id)}
+                  onClick={() => void handleTogglePinItem(viewItem)}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
+                    pinnedIdSet.has(viewItem.id)
+                      ? "bg-[#00A19B] border-[#00A19B] text-white shadow-sm hover:bg-[#008984]"
+                      : "bg-white border-[#00A19B]/30 text-[#00A19B] hover:bg-[#00A19B]/10"
+                  }`}
+                  title={
+                    pinnedIdSet.has(viewItem.id)
+                      ? "Unpin from Calendar"
+                      : "Pin to Calendar"
+                  }
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354" />
+                  </svg>
+                  <span>{pinnedIdSet.has(viewItem.id) ? "Pinned" : "Pin to Calendar"}</span>
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setViewItem(null)}
@@ -1726,6 +1872,25 @@ export default function VaultDashboard() {
                   saving={structuredSaving}
                   onChange={(nextEntries) => {
                     void persistStructuredViewUpdate({ bookmarkEntries: nextEntries }, "bookmarks");
+                  }}
+                />
+              ) : viewItem.category === "table" ? (
+                <TableBlock
+                  data={viewItem.tableData}
+                  saving={structuredSaving}
+                  exportFilename={viewItem.title}
+                  onChange={(nextTable) => {
+                    void persistStructuredViewUpdate({ tableData: nextTable }, "table");
+                  }}
+                />
+              ) : viewItem.category === "multi" ? (
+                <MultiBlockEditor
+                  blocks={viewItem.blocks}
+                  saving={structuredSaving}
+                  onPreviewMedia={setPreviewMedia}
+                  exportPrefix={viewItem.title}
+                  onChange={(nextBlocks) => {
+                    void persistStructuredViewUpdate({ blocks: nextBlocks }, "blocks");
                   }}
                 />
               ) : (
@@ -1926,7 +2091,13 @@ export default function VaultDashboard() {
             className={`bg-white rounded-3xl p-6 sm:p-8 w-full shadow-2xl relative flex flex-col ${
               showEditTimelineSplit
                 ? "max-w-6xl h-[88vh] overflow-hidden"
-                : `${editItem.category === "timeline" ? "max-w-xl" : "max-w-lg"} max-h-[92vh] overflow-y-auto`
+                : `${
+                    editItem.category === "table" || editItem.category === "multi"
+                      ? "max-w-4xl"
+                      : editItem.category === "timeline"
+                      ? "max-w-xl"
+                      : "max-w-lg"
+                  } max-h-[92vh] overflow-y-auto`
             }`}
           >
             <h2 className="text-2xl font-bold text-[#17211F] mb-4 shrink-0">Edit Locker</h2>
@@ -2046,6 +2217,23 @@ export default function VaultDashboard() {
                       entries={editItem.bookmarkEntries}
                       onChange={(nextEntries) =>
                         setEditItem({ ...editItem, bookmarkEntries: nextEntries })
+                      }
+                    />
+                  ) : editItem.category === "table" ? (
+                    <TableBlock
+                      data={editItem.tableData}
+                      exportFilename={editItem.title}
+                      onChange={(nextTable) =>
+                        setEditItem({ ...editItem, tableData: nextTable })
+                      }
+                    />
+                  ) : editItem.category === "multi" ? (
+                    <MultiBlockEditor
+                      blocks={editItem.blocks}
+                      onPreviewMedia={setPreviewMedia}
+                      exportPrefix={editItem.title}
+                      onChange={(nextBlocks) =>
+                        setEditItem({ ...editItem, blocks: nextBlocks })
                       }
                     />
                   ) : (
