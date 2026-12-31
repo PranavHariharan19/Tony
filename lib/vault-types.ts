@@ -5,7 +5,35 @@ export type VaultCategory =
   | "document"
   | "timeline"
   | "checklist"
-  | "links";
+  | "links"
+  | "table"
+  | "multi";
+
+export type TableColumnType = "text" | "number" | "date" | "status" | "url";
+
+export interface TableColumn {
+  id: string;
+  label: string;
+  type: TableColumnType;
+  showTotal?: boolean;
+}
+
+export interface TableRow {
+  id: string;
+  cells: Record<string, string>;
+}
+
+export interface VaultTableData {
+  columns: TableColumn[];
+  rows: TableRow[];
+}
+
+export type VaultBlock =
+  | { id: string; type: "note"; title: string; text: string }
+  | { id: string; type: "checklist"; title: string; items: ChecklistItem[] }
+  | { id: string; type: "table"; title: string; table: VaultTableData }
+  | { id: string; type: "links"; title: string; entries: BookmarkEntry[] }
+  | { id: string; type: "attachments"; title: string; attachments: VaultAttachment[] };
 
 export interface ChecklistItem {
   id: string;
@@ -73,6 +101,89 @@ export interface DecryptedVaultData {
   commonDataEntries: CommonDataEntry[];
   checklistItems: ChecklistItem[];
   bookmarkEntries: BookmarkEntry[];
+  tableData: VaultTableData;
+  blocks: VaultBlock[];
+}
+
+export function createEmptyTableData(): VaultTableData {
+  const c1 = `col_${Date.now()}_1`;
+  const c2 = `col_${Date.now()}_2`;
+  const c3 = `col_${Date.now()}_3`;
+  return {
+    columns: [
+      { id: c1, label: "Item", type: "text" },
+      { id: c2, label: "Amount", type: "number", showTotal: true },
+      { id: c3, label: "Status", type: "status" },
+    ],
+    rows: [],
+  };
+}
+
+export function createVaultBlock(type: VaultBlock["type"]): VaultBlock {
+  const id = `blk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  switch (type) {
+    case "note":
+      return { id, type: "note", title: "Notes", text: "" };
+    case "checklist":
+      return { id, type: "checklist", title: "Checklist", items: [] };
+    case "table":
+      return { id, type: "table", title: "Table", table: createEmptyTableData() };
+    case "links":
+      return { id, type: "links", title: "Links", entries: [] };
+    case "attachments":
+      return { id, type: "attachments", title: "Attachments", attachments: [] };
+  }
+}
+
+export function convertDecryptedToMultiBlocks(data: DecryptedVaultData): VaultBlock[] {
+  if (data.category === "multi" && data.blocks.length > 0) {
+    return data.blocks;
+  }
+  const blocks: VaultBlock[] = [];
+  if (data.text.trim()) {
+    blocks.push({
+      id: `blk_note_${Date.now()}`,
+      type: "note",
+      title: "Notes",
+      text: data.text,
+    });
+  }
+  if (data.checklistItems.length > 0 || data.category === "checklist") {
+    blocks.push({
+      id: `blk_chk_${Date.now()}_1`,
+      type: "checklist",
+      title: "Checklist",
+      items: data.checklistItems,
+    });
+  }
+  if (data.tableData.rows.length > 0 || data.category === "table") {
+    blocks.push({
+      id: `blk_tbl_${Date.now()}_2`,
+      type: "table",
+      title: "Table",
+      table: data.tableData,
+    });
+  }
+  if (data.bookmarkEntries.length > 0 || data.category === "links") {
+    blocks.push({
+      id: `blk_lnk_${Date.now()}_3`,
+      type: "links",
+      title: "Links",
+      entries: data.bookmarkEntries,
+    });
+  }
+  if (data.attachments.length > 0) {
+    blocks.push({
+      id: `blk_att_${Date.now()}_4`,
+      type: "attachments",
+      title: "Attachments",
+      attachments: data.attachments,
+    });
+  }
+  if (blocks.length === 0) {
+    blocks.push(createVaultBlock("note"));
+  }
+  return blocks;
 }
 
 /**
@@ -127,7 +238,30 @@ export function createBookmarkEntry(input: {
   };
 }
 
-export function serializeVaultPayload(data: DecryptedVaultData): string {
+export function serializeVaultPayload(
+  data: Omit<DecryptedVaultData, "tableData" | "blocks"> & {
+    tableData?: VaultTableData;
+    blocks?: VaultBlock[];
+  }
+): string {
+  if (data.category === "table") {
+    return JSON.stringify({
+      version: 4,
+      text: data.text || "",
+      category: "table",
+      attachments: data.attachments || [],
+      tableData: data.tableData || createEmptyTableData(),
+    });
+  }
+  if (data.category === "multi") {
+    return JSON.stringify({
+      version: 4,
+      text: "",
+      category: "multi",
+      attachments: [],
+      blocks: data.blocks || [],
+    });
+  }
   if (data.category === "checklist") {
     return JSON.stringify({
       version: 4,
@@ -303,7 +437,9 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
         parsed.attachments !== undefined ||
         parsed.timelineEntries !== undefined ||
         parsed.checklistItems !== undefined ||
-        parsed.bookmarkEntries !== undefined
+        parsed.bookmarkEntries !== undefined ||
+        parsed.tableData !== undefined ||
+        parsed.blocks !== undefined
       ) {
         const timelineEntries: TimelineEntry[] = Array.isArray(parsed.timelineEntries)
           ? parsed.timelineEntries.map((entry: Partial<TimelineEntry>, idx: number) => ({
@@ -348,17 +484,117 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
               .filter((item: BookmarkEntry | null): item is BookmarkEntry => item !== null)
           : [];
 
+        const tableData: VaultTableData =
+          parsed.tableData &&
+          typeof parsed.tableData === "object" &&
+          Array.isArray(parsed.tableData.columns) &&
+          Array.isArray(parsed.tableData.rows)
+            ? {
+                columns: parsed.tableData.columns.map(
+                  (c: Partial<TableColumn>, idx: number): TableColumn => ({
+                    id: c.id || `col_migrated_${idx}`,
+                    label: c.label || `Col ${idx + 1}`,
+                    type:
+                      c.type === "number" ||
+                      c.type === "date" ||
+                      c.type === "status" ||
+                      c.type === "url"
+                        ? c.type
+                        : "text",
+                    ...(c.showTotal ? { showTotal: true } : {}),
+                  })
+                ),
+                rows: parsed.tableData.rows.map(
+                  (r: Partial<TableRow>, idx: number): TableRow => ({
+                    id: r.id || `row_migrated_${idx}`,
+                    cells:
+                      r.cells && typeof r.cells === "object"
+                        ? (r.cells as Record<string, string>)
+                        : {},
+                  })
+                ),
+              }
+            : createEmptyTableData();
+
+        const blocks: VaultBlock[] = Array.isArray(parsed.blocks)
+          ? (parsed.blocks as Partial<VaultBlock>[])
+              .map((b, idx): VaultBlock | null => {
+                if (!b || typeof b !== "object" || !b.type) return null;
+                const id = b.id || `blk_migrated_${idx}`;
+                const title = typeof b.title === "string" ? b.title : "Block";
+                if (b.type === "note") {
+                  return { id, type: "note", title, text: typeof (b as { text?: unknown }).text === "string" ? (b as { text: string }).text : "" };
+                }
+                if (b.type === "checklist") {
+                  const items = Array.isArray((b as { items?: unknown }).items)
+                    ? ((b as { items: Partial<ChecklistItem>[] }).items)
+                        .filter((i) => i && typeof i.text === "string")
+                        .map((i, iIdx) => ({
+                          id: i.id || `chk_${idx}_${iIdx}`,
+                          text: i.text || "",
+                          checked: Boolean(i.checked),
+                          ...(i.dueDate ? { dueDate: i.dueDate } : {}),
+                          ...(i.group ? { group: i.group } : {}),
+                          createdAt: i.createdAt || new Date().toISOString(),
+                        }))
+                    : [];
+                  return { id, type: "checklist", title, items };
+                }
+                if (b.type === "table") {
+                  const tbl = (b as { table?: Partial<VaultTableData> }).table;
+                  const safeTbl: VaultTableData =
+                    tbl && Array.isArray(tbl.columns) && Array.isArray(tbl.rows)
+                      ? { columns: tbl.columns, rows: tbl.rows }
+                      : createEmptyTableData();
+                  return { id, type: "table", title, table: safeTbl };
+                }
+                if (b.type === "links") {
+                  const rawEntries = Array.isArray((b as { entries?: unknown }).entries)
+                    ? (b as { entries: Partial<BookmarkEntry>[] }).entries
+                    : [];
+                  const entries = rawEntries
+                    .map((item, iIdx): BookmarkEntry | null => {
+                      const safeUrl =
+                        typeof item?.url === "string" ? sanitizeSafeHttpUrl(item.url) : null;
+                      if (!safeUrl) return null;
+                      return {
+                        id: item.id || `lnk_${idx}_${iIdx}`,
+                        title: item.title || new URL(safeUrl).hostname,
+                        url: safeUrl,
+                        ...(item.note ? { note: item.note } : {}),
+                        ...(item.group ? { group: item.group } : {}),
+                        createdAt: item.createdAt || new Date().toISOString(),
+                      };
+                    })
+                    .filter((item): item is BookmarkEntry => item !== null);
+                  return { id, type: "links", title, entries };
+                }
+                if (b.type === "attachments") {
+                  const atts = Array.isArray((b as { attachments?: unknown }).attachments)
+                    ? (b as { attachments: VaultAttachment[] }).attachments
+                    : [];
+                  return { id, type: "attachments", title, attachments: atts };
+                }
+                return null;
+              })
+              .filter((b): b is VaultBlock => b !== null)
+          : [];
+
         const category: VaultCategory =
           parsed.category ||
-          (checklistItems.length > 0
-            ? "checklist"
-            : bookmarkEntries.length > 0
-              ? "links"
-              : timelineEntries.length > 0
-                ? "timeline"
-                : parsed.attachments?.length
-                  ? "receipt"
-                  : "note");
+          (blocks.length > 0
+            ? "multi"
+            : parsed.tableData
+              ? "table"
+              : checklistItems.length > 0
+                ? "checklist"
+                : bookmarkEntries.length > 0
+                  ? "links"
+                  : timelineEntries.length > 0
+                    ? "timeline"
+                    : parsed.attachments?.length
+                      ? "receipt"
+                      : "note");
 
         let commonDataEntries: CommonDataEntry[] = [];
         if (Array.isArray(parsed.commonDataEntries)) {
@@ -411,6 +647,8 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
           commonDataEntries,
           checklistItems,
           bookmarkEntries,
+          tableData,
+          blocks,
         };
       }
     }
@@ -424,6 +662,8 @@ export function parseDecryptedContent(raw: string): DecryptedVaultData {
     commonDataEntries: [],
     checklistItems: [],
     bookmarkEntries: [],
+    tableData: createEmptyTableData(),
+    blocks: [],
   };
 }
 
