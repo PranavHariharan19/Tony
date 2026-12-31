@@ -235,28 +235,28 @@ flowchart LR
 
 ---
 
-## Phase 8 — Structured Table & Smart Combo (Multi-Block) Lockers *(Planned)*
+## Phase 8 — Structured Table & Smart Combo (Multi-Block) Lockers *(Completed)*
 
 **Goal:** Add **Structured Table / Ledger** lockers and **Multi-Block (Smart Combo)** lockers reusing the Phase 7 v4 schema and block components (`ChecklistBlock`, `LinksBlock`, `TableBlock`, plus notes & attachments).
 
 ### Steps
-1. **Table & Multi-Block types (`lib/vault-types.ts`):**
-   - [ ] Extend `VaultCategory` with `"table" | "multi"`.
-   - [ ] Define `TableColumn` (`id`, `label`, `type: "text" | "number" | "date" | "status" | "url"`, `showTotal?`), `TableRow` (`id`, `cells: Record<string, string>`), and `VaultBlock` discriminated union (`note | checklist | table | links | attachments`).
-   - [ ] Parse `table` and `blocks[]` cleanly inside `parseDecryptedContent()`.
-2. **`TableBlock` component (`components/vault-blocks/table-block.tsx`):**
-   - [ ] Add/rename/delete/reorder columns, typed inline cell editors (`text`, `number`, `date`, `status` pill, `url`), add/edit/delete rows, and horizontal scrolling on mobile.
-   - [ ] Add column sort toggle, optional numeric **Sum / Total** footer, and optional CSV export.
-3. **Smart Combo / Multi-Block composer (`components/vault-blocks/multi-block-editor.tsx`):**
-   - [ ] Compose any mix of `note`, `checklist`, `table`, `links`, and `attachments` blocks inside a single locker.
-   - [ ] Support **Add block** picker, drag-to-reorder blocks, inline block title editing, collapse/expand, and delete block (with confirmation for non-empty blocks).
-   - [ ] Add one-click **"Convert to Multi-Block"** helper on existing single-format lockers (non-destructive mapping into `blocks[]`).
-4. **Integrate across Vault Dashboard, Pinned Viewer & Cards:**
-   - [ ] Wire `table` and `multi` into `app/vault/dashboard/page.tsx`, `components/vault-item-viewer-modal.tsx`, and format badges (`Table`, `Multi`) on `components/vault-sortable-card.tsx`.
+1. **Table & Multi-Block types (`lib/vault-types.ts`)** (`82d3f7e`):
+   - [x] Extend `VaultCategory` with `"table" | "multi"`.
+   - [x] Define `TableColumn` (`id`, `label`, `type: "text" | "number" | "date" | "status" | "url"`, `showTotal?`), `TableRow` (`id`, `cells: Record<string, string>`), and `VaultBlock` discriminated union (`note | checklist | table | links | attachments`).
+   - [x] Parse `table` and `blocks[]` cleanly inside `parseDecryptedContent()`.
+2. **`TableBlock` component (`components/vault-blocks/table-block.tsx`)** (`f25f620`):
+   - [x] Add/rename/delete/reorder columns, typed inline cell editors (`text`, `number`, `date`, `status` pill, `url`), add/edit/delete rows, and horizontal scrolling on mobile.
+   - [x] Add column sort toggle, optional numeric **Sum / Total** footer, and optional CSV export.
+3. **Smart Combo / Multi-Block composer (`components/vault-blocks/multi-block-editor.tsx`)** (`a47bbc5`):
+   - [x] Compose any mix of `note`, `checklist`, `table`, `links`, and `attachments` blocks inside a single locker.
+   - [x] Support **Add block** picker, drag-to-reorder blocks, inline block title editing, collapse/expand, and delete block (with confirmation for non-empty blocks).
+   - [x] Add one-click **"Convert to Multi-Block"** helper on existing single-format lockers (non-destructive mapping into `blocks[]`).
+4. **Integrate across Vault Dashboard, Pinned Viewer & Cards** (`a7db716`):
+   - [x] Wire `table` and `multi` into `app/vault/dashboard/page.tsx`, `components/vault-item-viewer-modal.tsx`, and format badges (`Table`, `Multi`) on `components/vault-sortable-card.tsx`.
 
 ### Done When
-- [ ] Users can build ledgers/trackers with typed columns, sorting, and totals, and compose mixed-block lockers reusing `checklist`, `table`, `links`, `note`, and `attachments`.
-- [ ] Existing single-format lockers can be converted non-destructively to `multi` and remain fully encrypted on the client.
+- [x] Users can build ledgers/trackers with typed columns, sorting, and totals, and compose mixed-block lockers reusing `checklist`, `table`, `links`, `note`, and `attachments`.
+- [x] Existing single-format lockers can be converted non-destructively to `multi` and remain fully encrypted on the client.
 
 ---
 
@@ -269,4 +269,4 @@ flowchart LR
 5. **Phase 5** *(Completed)* — Draggable multi-window pinned matches core in Tony's theme (max 5) + visual score-change flash (no audio alerts)
 6. **Phase 6** *(Completed)* — Rich live match details (`?details=1`), UX extras, and voice control for floating windows
 7. **Phase 7** *(Completed)* — Vault v4 encrypted schema, `checklist`, and `links` lockers end-to-end
-8. **Phase 8** *(Planned)* — Structured `table` ledger and `multi` smart-combo locker composer
+8. **Phase 8** *(Completed)* — Structured `table` ledger and `multi` smart-combo locker composer
